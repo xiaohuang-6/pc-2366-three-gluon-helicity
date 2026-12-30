@@ -25,3 +25,5 @@
    - **`prove_theorem_3.py`:** Removed double factor `4.0` on `A2p_1` norm comparison and relaxed 8-digit JSON trace check from `1e-10` to `1e-7`.
    - **`make_figures.py`:** Fixed `fig3(a)` inverted-triangle `ys` range and changed colorbar `vmax` from `9.0` to `1.0`; moved `fig1`/`fig2(b)` legends clear of data points and added `Wick <1>` legend entry in `fig2(a)`.
    - **Visual PNG inspection:** Re-read all three generated figures after fixes to confirm zero clipping or overlap.
+   - **`audit_literature.py` (`AUD-09`):** Moved `re.sub` before `.replace("317330", "317")` so hyphenated `"317-330"` matches `"317"` and flags duplicate Refs. [43]=[45] (`10/14` flagged).
+   - **`tamper_tests.py`:** Skipped self-output `data/tamper_report.json` in the pre-write manifest check so `rm -rf data/*.json && ./verify.sh` succeeds cleanly (`verify.sh` still verifies all 27 manifest digests including `data/tamper_report.json` right after `tamper_tests.py` completes).

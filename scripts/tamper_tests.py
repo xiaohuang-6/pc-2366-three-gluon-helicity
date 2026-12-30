@@ -136,8 +136,10 @@ def run_tamper_tests():
 
     # --- Group F: SHA-256 manifest tamper rejection & JSON corruption ---
     if man is not None:
-        # Check live manifest matches disk first
+        # Check live manifest matches disk first (skip self-output data/tamper_report.json before rewrite; verify.sh checks all 27 files after)
         for rel, expected in man["files"].items():
+            if rel == "data/tamper_report.json":
+                continue
             h = hashlib.sha256(open(rel, "rb").read()).hexdigest()
             assert h == expected, f"Manifest mismatch on {rel}"
         with tempfile.TemporaryDirectory() as td:

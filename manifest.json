@@ -14,7 +14,7 @@
     "figures/fig1_spectrum_audit.png": "fb02449608c0cf6701ad793c264a6543c4928566ecd6a747518f2f0525c3a64d",
     "figures/fig2_convergence_and_bounds.png": "7ad68f547327eb82318fcc8e9b91dd4a7813f45485ac9ff430280c945d4526a3",
     "figures/fig3_dalitz_node_and_eb.png": "12e5c29a8251c82d50a9dfb111f6fe50f9e7987355e77cf07117338239d9df82",
-    "log.md": "7e72f2b711ac8b9d0f2d0b1891cc92ecdfacd7232ed5de4885777feb6fbfd074",
+    "log.md": "910590fe2e0c0dcbc6c561dec46d4dd22a97523b3ed6bbc01a4811ddcea9b82f",
     "proof.md": "24c91fe8cdafb301fd6a6fa6d822dc29492a078e7c5281675fb9c04e79a50bf7",
     "scripts/audit_literature.py": "99df931c3c887c9d5924266d7f60c8c1556389031f4dd5f46ea88f0dd9e2264a",
     "scripts/build_manifest.py": "a9f1c229402cac58d13b822d042d8b16e8a8fbf70fd0eef3b76b59b2e361ba17",
@@ -24,7 +24,7 @@
     "scripts/prove_theorem_2.py": "561310dbb0e7ef7a419578e6b0cad02855b25cba0a3992a21665dda2075e521e",
     "scripts/prove_theorem_3.py": "95d0d5610b8f8162253d5700b826c7faf6ce3031331bc787538b3a72bd962a3a",
     "scripts/prove_theorem_4.py": "0ed737eaa2871f52d2e55f985b3dd1481796aede4001c28cf087216689992d86",
-    "scripts/tamper_tests.py": "154fa575faa1365c36889ee021d954a07245f1c136c8933d440c32031fa2a78b",
+    "scripts/tamper_tests.py": "4f6e7e330806ece6e7d953dc31f520c67b7de6c88fdc8bb7bbcb8dc5325e8c0c",
     "src/crosscheck.cpp": "c17bfd16668a2f7d0376ae4f26c66d8e0dbbb262efd3828b3861dccb580d8b8f",
     "trace/events.jsonl": "58d95fabff24285d820ced4a01f57adb6decfed6625b20bce6e0dec4b0e84fee",
     "verify.sh": "3fedd2f383b833d7b748a3fe098bb4726d18f785eedb3a6ad8536da2bd332dd7"
