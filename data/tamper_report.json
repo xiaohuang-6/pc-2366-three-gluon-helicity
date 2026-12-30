@@ -1,5 +1,5 @@
 {
-  "passed": 39,
+  "passed": 45,
   "tests": [
     {
       "desc": "Refusal of ['-O'] returns exit 2",
@@ -195,7 +195,37 @@
       "desc": "Negative control: clearing AUD-01a flag caught by dynamic recompute",
       "id": "T39",
       "rejected": true
+    },
+    {
+      "desc": "Dropping H_im shifts 1+- ground state by > 0.15 sqrt(sigma)",
+      "id": "T40",
+      "rejected": true
+    },
+    {
+      "desc": "Mutated Eq. (143) phase sign breaks Hermiticity",
+      "id": "T41",
+      "rejected": true
+    },
+    {
+      "desc": "All 6 complete Table VI sectors pass dim/Herm/eig/orth checks",
+      "id": "T42",
+      "rejected": true
+    },
+    {
+      "desc": "Wilson-loop phase witness proves 1+- H is irreducibly complex",
+      "id": "T43",
+      "rejected": true
+    },
+    {
+      "desc": "Full-basis 1+- jmax 20->32 shift < 0.05 and 1--/1+- stable",
+      "id": "T44",
+      "rejected": true
+    },
+    {
+      "desc": "Unequal-(a,b) generalized Hermitian SciPy vs C++17 diff < 1e-7",
+      "id": "T45",
+      "rejected": true
     }
   ],
-  "total": 39
+  "total": 45
 }

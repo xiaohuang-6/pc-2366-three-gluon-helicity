@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adversarial tamper, negative-control, truncation-control, and null-control suite (39 tests)
+"""Adversarial tamper, negative-control, truncation-control, and null-control suite (45 tests)
 for PC-2366 (PC-002366).
 """
 import cmath
@@ -161,6 +161,24 @@ def run_tamper_tests():
             c["flagged"] = False
     recheck_flag = (int(t1["su3_c_parity"]["d_abc_C"]) != 1)
     record("T39", "Negative control: clearing AUD-01a flag caught by dynamic recompute", recheck_flag and not next(c for c in bad_aud["checked_by_calculation"] if c["id"] == "AUD-01a")["flagged"])
+
+    # --- Group G: Complete Table VI complex Hermitian full-basis controls (iter103) ---
+    fh = t3["full_basis_hermitian"]
+    s1p = next(s for s in fh["sectors"] if s["sector"] == "1+-")
+    record("T40", "Dropping H_im shifts 1+- ground state by > 0.15 sqrt(sigma)", abs(s1p["E0"] - s1p["E0_real_only"]) > 0.15)
+    fm1p = next(r for r in cpp["full_basis_mixing"] if r["J"] == 1 and r["P"] == 1)
+    H1p = np.array(fm1p["H_re"], dtype=float) + 1j * np.array(fm1p["H_im"], dtype=float)
+    H1p_bad = H1p.copy()
+    H1p_bad[0, 2] = -H1p_bad[0, 2]  # asymmetric Eq. (143) phase-sign mutation breaks Hermiticity!
+    record("T41", "Mutated Eq. (143) phase sign breaks Hermiticity", np.max(np.abs(H1p_bad - H1p_bad.conj().T)) > 0.1)
+    dims_ok = {s["sector"]: s["dim"] for s in fh["sectors"]} == {"1+-": 4, "1--": 4, "2+-": 4, "2--": 4, "3+-": 8, "3--": 8}
+    record("T42", "All 6 complete Table VI sectors pass dim/Herm/eig/orth checks",
+           dims_ok and fh["max_herm_err"] < 1e-10 and fh["max_eig_resid"] < 1e-11 and fh["max_offdiag_ov_err"] < 1e-10 and fh["max_py_cpp_eig_diff"] < 1e-7)
+    record("T43", "Wilson-loop phase witness proves 1+- H is irreducibly complex", s1p["wilson_loop_max_sin"] > 0.1)
+    conv = fh["jmax_convergence"]
+    record("T44", "Full-basis 1+- jmax 20->32 shift < 0.05 and 1--/1+- stable",
+           abs(conv["J1_1pm_E0_20_to_32"]) < 0.05 and abs(conv["J1_ratio_1mm_1pm_at_jmax32"] - fh["ratios"]["1--/1+-"]) < 0.005)
+    record("T45", "Unequal-(a,b) generalized Hermitian SciPy vs C++17 diff < 1e-7", fh["max_unequal_ab_scipy_cpp_diff"] < 1e-7)
 
     out = {"total": len(results), "passed": sum(1 for r in results if r["rejected"]), "tests": results}
     os.makedirs("data", exist_ok=True)

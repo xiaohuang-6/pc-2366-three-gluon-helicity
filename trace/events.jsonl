@@ -12,3 +12,9 @@
 {"schema":"pc-trace/1","seq":12,"event":"physics_result","detail":"all 6 omitted A2''(|mu|=1) states drop 1.54-2.49 sqrt(sigma) below A2'(|mu|=1); mu=0 mixing inverts 1-- and 3--"}
 {"schema":"pc-trace/1","seq":13,"event":"figures_verified","files":["fig1_spectrum_audit.png","fig2_convergence_and_bounds.png","fig3_dalitz_node_and_eb.png"],"detail":"fixed fig3 ys/vmax=1.0 and legend placements; visually inspected"}
 {"schema":"pc-trace/1","seq":14,"event":"verification_pass","tamper":"39/39","pyc_count":0,"leak_hits":0,"md_errs":0,"py_cpp_2g_max_diff":5.17e-9,"py_cpp_3g_kin_max_diff":4.88e-9}
+{"schema":"pc-trace/1","seq":15,"event":"iter103_review_received","issue":14807,"comment_id":8215929352,"summary":"diagonalize complete Table VI basis with Eq. 143 phase including |mu|=2,3 and restrict conclusions"}
+{"schema":"pc-trace/1","seq":16,"event":"cpp_bug_fix","file":"src/crosscheck.cpp","detail":"fixed integer-truncated Eq. 143 phase and dropped imag part; added complex Hermitian Jacobi solver and |mu|=0..3 Table VI basis"}
+{"schema":"pc-trace/1","seq":17,"event":"cpp_perf_fix","file":"src/crosscheck.cpp","detail":"added SplinePlan, per-ix bwt/gam precompute, and flat (kA,kB,l) cache (~2.3x speedup, identical digits, herm_err<=3.71e-15)"}
+{"schema":"pc-trace/1","seq":18,"event":"physics_result","detail":"full complex Hermitian Table VI (4x4,4x4,8x8): 1+-=9.2327/10.0710, 1--=9.4343, 2+-=10.6150, 2--=10.5988, 3+-=10.5711, 3--=10.3046; 1--/1+-=1.0218 (inversion gone), 3--/3+-=0.9748 (persists)"}
+{"schema":"pc-trace/1","seq":19,"event":"figures_verified","files":["fig1_spectrum_audit.png","fig2_convergence_and_bounds.png","fig3_dalitz_node_and_eb.png"],"detail":"updated fig1/2/3 with full Hermitian spectrum, jmax curves, and 9.1% GEVP limit; visually inspected"}
+{"schema":"pc-trace/1","seq":20,"event":"iter103_verification_pass","tamper":"45/45","max_herm_err":3.71e-15,"max_py_cpp_herm_eig_diff":1.00e-8,"max_unequal_ab_diff":5.99e-9}

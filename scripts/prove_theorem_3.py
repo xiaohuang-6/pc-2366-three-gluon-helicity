@@ -3,13 +3,16 @@
 Independent Python verification and analysis of the C++17 2g and 3g helicity-basis results
 (data/cpp_results.json):
   - Re-computes 2-gluon S+(0++), S-(0-+), D+(2++), S+(2++), S-(2-+), D-(3++) in Python & checks agreement
-  - Re-computes 3-gluon PMP overlaps & kinetic energies for every Table VIII & omitted A2''(|mu|=1) state
+  - Re-computes 3-gluon PMP overlaps & kinetic energies for every Table VIII state
   - Re-computes exact 2x2 mixing eigenvalues & trace conservation for Eq. (174)-(175)
   - Analyzes N_vbar quadrature drift, j_max non-variational upward drift, and Wick O=1 normalization convergence
-  - Analyzes newly computed omitted |Psi; A2''; |mu|=1; J^{mp -}> states (J=1,2,3) & coupled A2' (+) A2''
-  - Checks whether adding A2''(|mu|=1) moves 2+- and 1-- closer to or further from lattice QCD!
-  - Tests 1-parameter delta_EB * N_E electric-magnetic splitting on coupled basis
+  - Analyzes unmixed omitted |Psi; A2''; |mu|=1; J^{mp -}> states (J=1,2,3) & complex 2x2 A2' (+) A2''
+  - Independently diagonalizes EVERY complete Table VI complex Hermitian matrix H = H^dag
+    (J=1: 4x4, J=2: 4x4, J=3: 8x8; all allowed |mu|=0..J) via numpy.linalg.eigvalsh, checks
+    Hermiticity, orthogonality, eigenvalue residuals, gauge-invariant Wilson-loop phases,
+    real-only comparison, j_max convergence, and unequal-(a,b) generalized Hermitian H v = E S v!
 """
+import cmath
 import json
 import math
 import os
@@ -21,6 +24,7 @@ if not __debug__ or os.environ.get("PYTHONOPTIMIZE", ""):
 
 import numpy as np
 from numpy.polynomial.legendre import leggauss
+from scipy.linalg import eigh as sp_eigh
 
 
 def py_2g_single(J, sym_type, a, c_lin=2.25, c_coul=1.35):
@@ -218,7 +222,7 @@ def main():
     j_drift = j_sw[-1]["A2p_1pm"] - j_sw[0]["A2p_1pm"]
     nvb_drift = nvb_sw[-1]["A2p_1pm"] - nvb_sw[0]["A2p_1pm"]
 
-    # 6. Check omitted A2''(|mu|=1) vs A2'(|mu|=1) and lattice QCD!
+    # 6. Check omitted A2''(|mu|=1) vs A2'(|mu|=1) (unmixed & 2x2 complex Hermitian coupled)
     om = cpp["omitted_A2pp_mu1"]
     om_summary = []
     for r in om:
@@ -232,6 +236,8 @@ def main():
             "E_coupled_2": r["E_coupled_2"],
             "ratio_coupled1_to_1pm": r["E_coupled_1"] / e_1pm_cm,
             "H12": r["H12"],
+            "H12_im": r.get("H12_im", 0.0),
+            "H12_abs": r.get("H12_abs", abs(r["H12"])),
         })
 
     # 7. Verify Eq. (174)-(175) trace-conservation explanation
@@ -239,9 +245,133 @@ def main():
     assert abs((mix1["E1"] + mix1["E2"]) - (mix1["H11"] + mix1["H22"])) < 1e-7
     paper_trace_shift = (9.9902 + 10.3319) - (10.020 + 10.269)
 
+    # 8. Complete Table VI complex Hermitian full-basis verification (J=1: 4x4, J=2: 4x4, J=3: 8x8)
+    fm_rows = cpp["full_basis_mixing"]
+    assert len(fm_rows) == 6
+    max_fm_py_cpp = 0.0
+    max_fm_re_py_cpp = 0.0
+    max_fm_herm_err = 0.0
+    max_fm_eig_resid = 0.0
+    max_fm_ov_err = 0.0
+    fm_by_key = {}
+    fm_summary = []
+    for r in fm_rows:
+        H = np.array(r["H_re"], dtype=float) + 1j * np.array(r["H_im"], dtype=float)
+        n = H.shape[0]
+        expected_n = 4 if r["J"] in (1, 2) else 8
+        assert n == expected_n and H.shape == (n, n), (r["J"], r["P"], H.shape)
+        herm_np = float(np.max(np.abs(H - H.conj().T)))
+        assert herm_np < 1e-7 and r["max_herm_err"] < 1e-10, (r["J"], r["P"], herm_np, r["max_herm_err"])
+        assert r["max_eig_resid"] < 1e-11 and r["max_offdiag_ov_err"] < 1e-10
+        ev_np = np.linalg.eigvalsh(H)
+        ev_re_np = np.linalg.eigvalsh(H.real)
+        d_ev = float(np.max(np.abs(ev_np - np.array(r["evals"]))))
+        d_re = float(np.max(np.abs(ev_re_np - np.array(r["evals_real_only"]))))
+        assert d_ev < 1e-7 and d_re < 1e-7, (r["J"], r["P"], d_ev, d_re)
+        max_fm_py_cpp = max(max_fm_py_cpp, d_ev)
+        max_fm_re_py_cpp = max(max_fm_re_py_cpp, d_re)
+        max_fm_herm_err = max(max_fm_herm_err, r["max_herm_err"])
+        max_fm_eig_resid = max(max_fm_eig_resid, r["max_eig_resid"])
+        max_fm_ov_err = max(max_fm_ov_err, r["max_offdiag_ov_err"])
+        # Gauge-invariant Wilson loop phase (proves genuine complex Hermiticity, irreducible by D H D^dag)
+        max_loop_sin = 0.0
+        best_loop = None
+        for i in range(n):
+            for j in range(i + 1, n):
+                for k in range(j + 1, n):
+                    lp = H[i, j] * H[j, k] * H[k, i]
+                    if abs(lp) > 1e-4:
+                        sin_ph = abs(math.sin(cmath.phase(lp)))
+                        if sin_ph > max_loop_sin:
+                            max_loop_sin = sin_ph
+                            best_loop = {"triple": [i, j, k], "mag": round(abs(lp), 6), "phase_rad": round(cmath.phase(lp), 6), "sin_phase": round(sin_ph, 6)}
+        key = f"{r['J']}{'+' if r['P'] > 0 else '-'}-"
+        fm_by_key[key] = r
+        fm_summary.append({
+            "sector": key,
+            "dim": n,
+            "a": r["a"],
+            "b": r["b"],
+            "E0": r["evals"][0],
+            "E1": r["evals"][1],
+            "E2": r["evals"][2],
+            "E0_real_only": r["evals_real_only"][0],
+            "herm_minus_real_only": round(r["evals"][0] - r["evals_real_only"][0], 6),
+            "max_imag_offdiag": r["max_imag_offdiag"],
+            "max_herm_err": r["max_herm_err"],
+            "id_wick_min": min(r["id_wick_ratios"]),
+            "wilson_loop_max_sin": round(max_loop_sin, 6),
+            "wilson_loop_witness": best_loop,
+            "gs_weights": r["gs_weights"],
+            "ex1_weights": r["ex1_weights"],
+        })
+
+    e0_1pm_fm = fm_by_key["1+-"]["evals"][0]
+    e1_1pm_fm = fm_by_key["1+-"]["evals"][1]
+    e0_1mm_fm = fm_by_key["1--"]["evals"][0]
+    e0_2pm_fm = fm_by_key["2+-"]["evals"][0]
+    e0_2mm_fm = fm_by_key["2--"]["evals"][0]
+    e0_3pm_fm = fm_by_key["3+-"]["evals"][0]
+    e0_3mm_fm = fm_by_key["3--"]["evals"][0]
+    fm_ratios = {
+        "1--/1+-": round(e0_1mm_fm / e0_1pm_fm, 5),
+        "1--/1+-_real_only": round(fm_by_key["1--"]["evals_real_only"][0] / fm_by_key["1+-"]["evals_real_only"][0], 5),
+        "1+-ex1/1+-": round(e1_1pm_fm / e0_1pm_fm, 5),
+        "2+-/1+-": round(e0_2pm_fm / e0_1pm_fm, 5),
+        "2--/1+-": round(e0_2mm_fm / e0_1pm_fm, 5),
+        "3+-/1+-": round(e0_3pm_fm / e0_1pm_fm, 5),
+        "3--/1+-": round(e0_3mm_fm / e0_1pm_fm, 5),
+        "3--/3+-": round(e0_3mm_fm / e0_3pm_fm, 5),
+        "2+-_minus_2--_rel": round((e0_2pm_fm - e0_2mm_fm) / e0_2mm_fm, 5),
+        "1+-/0++_SGA": round(e0_1pm_fm / e_0pp_sga, 5),
+        "1+-/0++_conv8": round(e0_1pm_fm / e_0pp_conv8, 5),
+        "1+-_vs_unmixed_A2p0": round(e0_1pm_fm - e_1pm_cm, 5),
+        "1+-_vs_real_only": round(e0_1pm_fm - fm_by_key["1+-"]["evals_real_only"][0], 5),
+    }
+
+    # 9. Full-basis jmax convergence sweep check
+    fm_jsw = cpp["fullmix_jmax_sweep"]
+    j1_sw = [x for x in fm_jsw if x["group"] == "J1"]
+    j23_sw = [x for x in fm_jsw if x["group"] == "J23"]
+    fm_conv = {
+        "J1_1pm_E0_12_to_32": round(j1_sw[-1]["E0_1pm"] - j1_sw[0]["E0_1pm"], 5),
+        "J1_1pm_E0_20_to_32": round(j1_sw[-1]["E0_1pm"] - next(x["E0_1pm"] for x in j1_sw if x["jmax"] == 20), 5),
+        "J1_1mm_E0_12_to_32": round(j1_sw[-1]["E0_1mm"] - j1_sw[0]["E0_1mm"], 5),
+        "J1_1mm_E0_20_to_32": round(j1_sw[-1]["E0_1mm"] - next(x["E0_1mm"] for x in j1_sw if x["jmax"] == 20), 5),
+        "J1_ratio_1mm_1pm_at_jmax32": round(j1_sw[-1]["E0_1mm"] / j1_sw[-1]["E0_1pm"], 5),
+        "J1_id_min_at_jmax32": min(j1_sw[-1]["id_min_1pm"], j1_sw[-1]["id_min_1mm"]),
+        "J23_2pm_E0_12_to_26": round(j23_sw[-1]["E0_2pm"] - j23_sw[0]["E0_2pm"], 5),
+        "J23_2mm_E0_12_to_26": round(j23_sw[-1]["E0_2mm"] - j23_sw[0]["E0_2mm"], 5),
+        "J23_3pm_E0_12_to_26": round(j23_sw[-1]["E0_3pm"] - j23_sw[0]["E0_3pm"], 5),
+        "J23_3mm_E0_12_to_26": round(j23_sw[-1]["E0_3mm"] - j23_sw[0]["E0_3mm"], 5),
+        "J23_3mm_3pm_at_jmax26": round(j23_sw[-1]["E0_3mm"] / j23_sw[-1]["E0_3pm"], 5),
+    }
+
+    # 10. Unequal-(a,b) generalized Hermitian check for J=1 (SciPy eigh vs C++17 gen_herm_eigvals)
+    uab_checks = []
+    max_uab_diff = 0.0
+    for u in cpp["unequal_ab_J1"]:
+        S = np.array(u["S"], dtype=float)
+        H = np.array(u["H_re"], dtype=float) + 1j * np.array(u["H_im"], dtype=float)
+        assert np.max(np.abs(S - S.T)) < 1e-12
+        assert np.max(np.abs(H - H.conj().T)) < 1e-7
+        ev_sp = sp_eigh(H, S, eigvals_only=True)
+        diff = float(np.max(np.abs(ev_sp - np.array(u["evals"]))))
+        assert diff < 1e-7, (u["P"], diff, ev_sp, u["evals"])
+        max_uab_diff = max(max_uab_diff, diff)
+        lbl = f"1{'+' if u['P'] > 0 else '-'}-"
+        uab_checks.append({
+            "sector": lbl,
+            "ab": u["ab"],
+            "evals": u["evals"],
+            "shared_ab_E0": fm_by_key[lbl]["evals"][0],
+            "diff_from_shared_ab": round(u["evals"][0] - fm_by_key[lbl]["evals"][0], 5),
+            "scipy_cpp_max_diff": diff,
+        })
+
     out = {
         "problem": "PC-2366",
-        "theorem": "Theorem 3: Full 2g/3g helicity solver audit, convergence/non-variationality, omitted A2''(|mu|=1), and coupled diagonalization",
+        "theorem": "Theorem 3: Full 2g/3g helicity solver audit, complete Table VI complex Hermitian diagonalization (all |mu|=0..J), convergence, and unequal-(a,b) check",
         "max_2g_py_cpp_diff": max_2g_py_cpp,
         "max_3g_kin_py_cpp_diff": max_3g_kin_diff,
         "max_A2p_parity_deg_err": max(a2p_deg_errs),
@@ -250,6 +380,8 @@ def main():
         "scale_free_ratio_1pm_over_0pp": {
             "using_2g_SGA": round(ratio_3g_2g_sga, 5),
             "using_2g_conv8": round(ratio_3g_2g_conv, 5),
+            "fullmix_using_2g_SGA": fm_ratios["1+-/0++_SGA"],
+            "fullmix_using_2g_conv8": fm_ratios["1+-/0++_conv8"],
             "AT2020_SU3": 1.7812,
             "AT2021_SUinf": 1.8750,
         },
@@ -258,6 +390,18 @@ def main():
         "eq174_175_paper_trace_shift": round(paper_trace_shift, 5),
         "cpp_mix_mu0_J1_Pplus_trace_err": abs((mix1["E1"] + mix1["E2"]) - (mix1["H11"] + mix1["H22"])),
         "omitted_A2pp_mu1_summary": om_summary,
+        "full_basis_hermitian": {
+            "max_py_cpp_eig_diff": max_fm_py_cpp,
+            "max_py_cpp_real_only_eig_diff": max_fm_re_py_cpp,
+            "max_herm_err": max_fm_herm_err,
+            "max_eig_resid": max_fm_eig_resid,
+            "max_offdiag_ov_err": max_fm_ov_err,
+            "sectors": fm_summary,
+            "ratios": fm_ratios,
+            "jmax_convergence": fm_conv,
+            "unequal_ab_J1": uab_checks,
+            "max_unequal_ab_scipy_cpp_diff": max_uab_diff,
+        },
     }
     os.makedirs("data", exist_ok=True)
     with open("data/results_t3.json", "w") as f:
@@ -266,10 +410,13 @@ def main():
     print(f"  2g Py vs C++17 max diff = {max_2g_py_cpp:.2e}")
     print(f"  3g kin Py vs C++17 max diff = {max_3g_kin_diff:.2e}")
     print(f"  A2' exact parity deg max err = {max(a2p_deg_errs):.2e}")
-    print(f"  1+-/0++: model={ratio_3g_2g_sga:.4f} (SGA) / {ratio_3g_2g_conv:.4f} (conv8) vs AT2020=1.7812")
-    print(f"  jmax drift (4->32) = {j_drift:+.5f}, Nvb drift (30->320) = {nvb_drift:+.5f}")
-    for s in om_summary:
-        print(f"  OMITTED A2''(|mu|=1) {s['state']}: E={s['E_A2pp_mu1']:.4f} vs A2'={s['E_A2p_at_same_ab']:.4f} (lower={s['A2pp_lower_than_A2p']}) coupled=[{s['E_coupled_1']:.4f}, {s['E_coupled_2']:.4f}]")
+    print(f"  FULLMIX Herm eig Py vs C++17 max diff = {max_fm_py_cpp:.2e}, max_herm_err = {max_fm_herm_err:.2e}, max_eig_resid = {max_fm_eig_resid:.2e}")
+    print(f"  FULLMIX ratios: 1--/1+-={fm_ratios['1--/1+-']:.4f}, 1+-*/1+-={fm_ratios['1+-ex1/1+-']:.4f}, 2+-/1+-={fm_ratios['2+-/1+-']:.4f}, 2--/1+-={fm_ratios['2--/1+-']:.4f}, 3+-/1+-={fm_ratios['3+-/1+-']:.4f}, 3--/1+-={fm_ratios['3--/1+-']:.4f}, 3--/3+-={fm_ratios['3--/3+-']:.4f}")
+    print(f"  FULLMIX 1+-/0++: {fm_ratios['1+-/0++_SGA']:.4f} (SGA) / {fm_ratios['1+-/0++_conv8']:.4f} (conv8) vs AT2020=1.7812")
+    for s in fm_summary:
+        print(f"  FULLMIX {s['sector']} (dim={s['dim']}): E0={s['E0']:.4f} (re_only={s['E0_real_only']:.4f}) E1={s['E1']:.4f} max_im={s['max_imag_offdiag']:.4f} loop_sin={s['wilson_loop_max_sin']:.4f}")
+    for u in uab_checks:
+        print(f"  UNEQUAL_AB {u['sector']}: E0={u['evals'][0]:.4f} (diff vs shared={u['diff_from_shared_ab']:+.4f}, scipy_cpp={u['scipy_cpp_max_diff']:.2e})")
 
 
 if __name__ == "__main__":

@@ -25,41 +25,53 @@ plt.rcParams.update({
 
 
 def fig1_spectrum_audit(t4, cpp):
-    fig, ax = plt.subplots(figsize=(10.2, 5.2))
+    fig, ax = plt.subplots(figsize=(10.6, 5.6))
     # X categories: J^{PC}
     cats = ["1+-", "2+-", "3+-", "1--", "2--", "3--"]
     xpos = {c: i for i, c in enumerate(cats)}
 
-    # 1. Chevalier & Mathieu 2025 Table VIII (ratio to 10.020)
+    # 1. Chevalier & Mathieu 2025 Table VIII (unmixed, ratio to exactQ A2'(0;1+-) = 10.0553)
     t8 = {r["name"]: r for r in cpp["table_viii_repro"]}
-    e1 = t8["A2p_0_1pm"]["E"]
+    e1 = t8["A2p_0_1pm"]["E_exactQ"]
     cm_pts = [
-        ("1+-", t8["A2p_0_1pm"]["E"] / e1, "A2' (μ=0)"),
-        ("1+-", t8["A2pp_0_1pm"]["E"] / e1, "A2'' (μ=0)"),
-        ("1+-", t8["A2p_1_1pm"]["E"] / e1, "A2' (|μ|=1)"),
-        ("2+-", t8["A2p_1_2pm"]["E"] / e1, "A2' (|μ|=1)"),
-        ("3+-", t8["A2p_0_3pm"]["E"] / e1, "A2' (μ=0)"),
-        ("3+-", t8["A2pp_0_3pm"]["E"] / e1, "A2'' (μ=0)"),
-        ("3+-", t8["A2p_1_3pm"]["E"] / e1, "A2' (|μ|=1)"),
-        ("1--", t8["A2p_0_1mm"]["E"] / e1, "A2' (μ=0)"),
-        ("1--", t8["A2pp_0_1mm"]["E"] / e1, "A2'' (μ=0)"),
-        ("1--", t8["A2p_1_1mm"]["E"] / e1, "A2' (|μ|=1)"),
-        ("2--", t8["A2p_1_2mm"]["E"] / e1, "A2' (|μ|=1)"),
-        ("3--", t8["A2p_0_3mm"]["E"] / e1, "A2' (μ=0)"),
-        ("3--", t8["A2pp_0_3mm"]["E"] / e1, "A2'' (μ=0)"),
-        ("3--", t8["A2p_1_3mm"]["E"] / e1, "A2' (|μ|=1)"),
+        ("1+-", t8["A2p_0_1pm"]["E_exactQ"] / e1),
+        ("1+-", t8["A2pp_0_1pm"]["E_exactQ"] / e1),
+        ("1+-", t8["A2p_1_1pm"]["E_exactQ"] / e1),
+        ("2+-", t8["A2p_1_2pm"]["E_exactQ"] / e1),
+        ("3+-", t8["A2p_0_3pm"]["E_exactQ"] / e1),
+        ("3+-", t8["A2pp_0_3pm"]["E_exactQ"] / e1),
+        ("3+-", t8["A2p_1_3pm"]["E_exactQ"] / e1),
+        ("1--", t8["A2p_0_1mm"]["E_exactQ"] / e1),
+        ("1--", t8["A2pp_0_1mm"]["E_exactQ"] / e1),
+        ("1--", t8["A2p_1_1mm"]["E_exactQ"] / e1),
+        ("2--", t8["A2p_1_2mm"]["E_exactQ"] / e1),
+        ("3--", t8["A2p_0_3mm"]["E_exactQ"] / e1),
+        ("3--", t8["A2pp_0_3mm"]["E_exactQ"] / e1),
+        ("3--", t8["A2p_1_3mm"]["E_exactQ"] / e1),
     ]
-    for i, (c, y, _) in enumerate(cm_pts):
-        ax.scatter(xpos[c] - 0.24, y, color="#1f77b4", marker="s", s=46, zorder=4,
-                   label="CM25 helicity (Table VIII)" if i == 0 else None)
+    for i, (c, y) in enumerate(cm_pts):
+        ax.scatter(xpos[c] - 0.31, y, color="#1f77b4", marker="s", s=38, zorder=4,
+                   label="CM25 unmixed (Table VIII, exactQ)" if i == 0 else None)
 
-    # 2. Newly computed omitted A2''(|mu|=1)
+    # 2. Unmixed omitted A2''(|mu|=1) (ratio to unmixed 10.0553)
     for i, r in enumerate(cpp["omitted_A2pp_mu1"]):
         c = f"{r['J']}{'+' if r['P'] > 0 else '-'}-"
-        ax.scatter(xpos[c] - 0.10, r["E_A2pp"] / e1, color="#9467bd", marker="D", s=44, zorder=5,
-                   label="This work: omitted A2'' (|μ|=1)" if i == 0 else None)
+        ax.scatter(xpos[c] - 0.19, r["E_A2pp"] / e1, color="#9467bd", marker="D", s=38, zorder=5,
+                   label=r"Unmixed omitted $A_2''(|\mu|=1)$" if i == 0 else None)
 
-    # 3. AT2020 SU(3) continuum (normalized to 6.065)
+    # 3. Complete Table VI complex Hermitian full-basis (all |mu|=0..J, ratio to its own E0(1+-))
+    fm_map = {f"{r['J']}{'+' if r['P'] > 0 else '-'}-": r for r in cpp["full_basis_mixing"]}
+    e1_fm = fm_map["1+-"]["evals"][0]
+    first_fm = True
+    for c in cats:
+        evs = fm_map[c]["evals"]
+        for ev in evs[:2]:
+            ax.scatter(xpos[c] - 0.05, ev / e1_fm, color="#008080", marker="*", s=95, zorder=6,
+                       edgecolor="black", linewidths=0.4,
+                       label=r"Full Table VI Hermitian ($E_0, E_1$, all $|\mu|\leq J$)" if first_fm else None)
+            first_fm = False
+
+    # 4. AT2020 SU(3) continuum (normalized to 6.065)
     at3 = t4["ratios_AT2020_SU3"]
     at3_pts = [("1+-", 1.0, 0.0), ("1+-", at3["1+-ex1/1+-"]["val"], at3["1+-ex1/1+-"]["err"]),
                ("2+-", at3["2+-/1+-"]["val"], at3["2+-/1+-"]["err"]),
@@ -67,15 +79,14 @@ def fig1_spectrum_audit(t4, cpp):
                ("1--", at3["1--/1+-"]["val"], at3["1--/1+-"]["err"]),
                ("2--", at3["2--/1+-"]["val"], at3["2--/1+-"]["err"])]
     for i, (c, y, e) in enumerate(at3_pts):
-        ax.errorbar(xpos[c] + 0.08, y, yerr=e, fmt="o", color="#d62728", markersize=5.5, capsize=3, zorder=5,
+        ax.errorbar(xpos[c] + 0.10, y, yerr=e, fmt="o", color="#d62728", markersize=5.2, capsize=3, zorder=5,
                     label="AT2020 SU(3) continuum" if i == 0 else None)
-    # 3-- LB arrow
     y3lb = 8.61 / 6.065
-    ax.annotate("", xy=(xpos["3--"] + 0.08, y3lb + 0.07), xytext=(xpos["3--"] + 0.08, y3lb),
+    ax.annotate("", xy=(xpos["3--"] + 0.10, y3lb + 0.07), xytext=(xpos["3--"] + 0.10, y3lb),
                 arrowprops=dict(arrowstyle="->", color="#d62728", lw=1.4))
-    ax.scatter(xpos["3--"] + 0.08, y3lb, color="#d62728", marker="_", s=90, lw=2, zorder=5)
+    ax.scatter(xpos["3--"] + 0.10, y3lb, color="#d62728", marker="_", s=90, lw=2, zorder=5)
 
-    # 4. AT2021 SU(inf) continuum
+    # 5. AT2021 SU(inf) continuum
     ati = t4["ratios_AT2021_SUinf"]
     ati_pts = [("1+-", 1.0, 0.0), ("1+-", ati["1+-ex1/1+-"]["val"], ati["1+-ex1/1+-"]["err"]),
                ("2+-", ati["2+-/1+-"]["val"], ati["2+-/1+-"]["err"]),
@@ -83,14 +94,14 @@ def fig1_spectrum_audit(t4, cpp):
                ("1--", ati["1--/1+-"]["val"], ati["1--/1+-"]["err"]),
                ("2--", ati["2--/1+-"]["val"], ati["2--/1+-"]["err"])]
     for i, (c, y, e) in enumerate(ati_pts):
-        ax.errorbar(xpos[c] + 0.22, y, yerr=e, fmt="^", color="#2ca02c", markersize=5.5, capsize=3, zorder=5,
+        ax.errorbar(xpos[c] + 0.23, y, yerr=e, fmt="^", color="#2ca02c", markersize=5.2, capsize=3, zorder=5,
                     label="AT2021 SU(∞) continuum" if i == 0 else None)
     y3lb_i = 8.61 / 5.760
-    ax.annotate("", xy=(xpos["3--"] + 0.22, y3lb_i + 0.07), xytext=(xpos["3--"] + 0.22, y3lb_i),
+    ax.annotate("", xy=(xpos["3--"] + 0.23, y3lb_i + 0.07), xytext=(xpos["3--"] + 0.23, y3lb_i),
                 arrowprops=dict(arrowstyle="->", color="#2ca02c", lw=1.4))
-    ax.scatter(xpos["3--"] + 0.22, y3lb_i, color="#2ca02c", marker="_", s=90, lw=2, zorder=5)
+    ax.scatter(xpos["3--"] + 0.23, y3lb_i, color="#2ca02c", marker="_", s=90, lw=2, zorder=5)
 
-    # 5. MP99 continuum
+    # 6. MP99 continuum
     mp9 = t4["ratios_MP99"]
     mp_pts = [("2+-", mp9["2+-/1+-"]["val"], mp9["2+-/1+-"]["err"]),
               ("3+-", mp9["3+-/1+-"]["val"], mp9["3+-/1+-"]["err"]),
@@ -98,7 +109,7 @@ def fig1_spectrum_audit(t4, cpp):
               ("2--", mp9["2--/1+-"]["val"], mp9["2--/1+-"]["err"]),
               ("3--", mp9["3--/1+-"]["val"], mp9["3--/1+-"]["err"])]
     for i, (c, y, e) in enumerate(mp_pts):
-        ax.errorbar(xpos[c] + 0.34, y, yerr=e, fmt="v", color="#ff7f0e", markersize=4.5, capsize=2.5, alpha=0.85, zorder=4,
+        ax.errorbar(xpos[c] + 0.35, y, yerr=e, fmt="v", color="#ff7f0e", markersize=4.5, capsize=2.5, alpha=0.85, zorder=4,
                     label="MP99 anisotropic SU(3)" if i == 0 else None)
 
     ax.axvline(2.5, color="0.5", ls="--", lw=1.0)
@@ -107,40 +118,41 @@ def fig1_spectrum_audit(t4, cpp):
     ax.set_xticks(range(len(cats)))
     ax.set_xticklabels([f"${c[0]}^{{{c[1:]}}}$" for c in cats], fontsize=10.5)
     ax.set_ylabel(r"Mass ratio $M(J^{PC}) / M(1^{+-}_{\mathrm{gs}})$")
-    ax.set_ylim(0.86, 1.60)
+    ax.set_ylim(0.92, 1.61)
     ax.grid(axis="y", alpha=0.3)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.01), frameon=True, ncol=3, fontsize=7.6)
-    ax.set_title("PC-2366: Scale-Free C-Odd Glueball Spectrum — Helicity Model vs Continuum Lattice QCD")
-    fig.tight_layout()
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.10), frameon=True, ncol=3, fontsize=7.8)
+    ax.set_title(r"PC-2366: Scale-Free $C$-Odd Glueball Spectrum — Unmixed & Full Hermitian Helicity vs Lattice QCD")
+    fig.subplots_adjust(bottom=0.22, top=0.92, left=0.08, right=0.98)
     fig.savefig("figures/fig1_spectrum_audit.png")
     plt.close(fig)
 
 
 def fig2_convergence_and_bounds(t2, t4, cpp):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.8, 4.6))
-    # Left panel: j_max truncation drift (non-variational upward drift!) + Wick O=1 normalization
+    # Left panel: j_max truncation drift (unmixed + full 4x4 Hermitian J=1) + Wick O=1 normalization
     js = [r["jmax"] for r in cpp["jmax_sweep"]]
-    ax1.plot(js, [r["A2p_1pm"] for r in cpp["jmax_sweep"]], "o-", color="#1f77b4", label=r"$|A_2'; 0; 1^{\pm-}\rangle$ ($E/\sqrt{\sigma}$)")
-    ax1.plot(js, [r["A2pp_1pm"] for r in cpp["jmax_sweep"]], "s-", color="#ff7f0e", label=r"$|A_2''; 0; 1^{+-}\rangle$")
-    ax1.plot(js, [r["A2pp_1mm"] for r in cpp["jmax_sweep"]], "^-", color="#2ca02c", label=r"$|A_2''; 0; 1^{--}\rangle$")
-    ax1.axvline(20, color="0.45", ls=":", lw=1.2, label=r"CM25 cutoff $j_{\max}=20$")
+    ax1.plot(js, [r["A2p_1pm"] for r in cpp["jmax_sweep"]], "o-", color="#1f77b4", ms=3.8, label=r"Unmixed $|A_2';0;1^{\pm-}\rangle$")
+    ax1.plot(js, [r["A2pp_1pm"] for r in cpp["jmax_sweep"]], "s-", color="#ff7f0e", ms=3.8, label=r"Unmixed $|A_2'';0;1^{+-}\rangle$")
+    ax1.plot(js, [r["A2pp_1mm"] for r in cpp["jmax_sweep"]], "^-", color="#2ca02c", ms=3.8, label=r"Unmixed $|A_2'';0;1^{--}\rangle$")
+    j1_fm = [r for r in cpp["fullmix_jmax_sweep"] if r["group"] == "J1"]
+    jf1 = [r["jmax"] for r in j1_fm]
+    ax1.plot(jf1, [r["E0_1pm"] for r in j1_fm], "*-", color="#008080", ms=7.0, lw=1.6, label=r"Full $4\times4$ Herm. $E_0(1^{+-})$")
+    ax1.plot(jf1, [r["E0_1mm"] for r in j1_fm], "d-", color="#9467bd", ms=5.0, lw=1.6, label=r"Full $4\times4$ Herm. $E_0(1^{--})$")
+    ax1.axvline(20, color="0.45", ls=":", lw=1.1, label=r"CM25 cutoff $j_{\max}=20$")
     ax1.set_xlabel(r"Wick partial-wave cutoff $j_{\max}$")
     ax1.set_ylabel(r"Energy $E / \sqrt{\sigma}$")
-    ax1.set_title(r"(a) $j_{\max}$ Truncation Drift (Non-Variational)")
+    ax1.set_ylim(9.05, 10.48)
+    ax1.set_title(r"(a) $j_{\max}$ Truncation Drift (Unmixed & Full $4\times4$)")
     ax1.grid(alpha=0.3)
-    ax1.legend(loc="lower right", fontsize=7.5)
-
-    # Inset showing Wick O=1 norm recovery on twin axis
     ax1b = ax1.twinx()
-    ln_id = ax1b.plot(js, [r["A2p_id"] for r in cpp["jmax_sweep"]], "o--", color="#7f7f7f", alpha=0.75, ms=3.5, lw=1.1,
-                      label=r"Wick $\langle \mathbf{1} \rangle_{j_{\max}}$ ($A_2'$, right axis)")
+    ax1b.plot(js, [r["A2p_id"] for r in cpp["jmax_sweep"]], "o--", color="#7f7f7f", alpha=0.75, ms=3.2, lw=1.0,
+              label=r"Wick $\langle \mathbf{1} \rangle_{j_{\max}}$ ($A_2'$, right axis)")
     ax1b.set_ylabel(r"Wick $\langle \mathbf{1} \rangle_{j_{\max}}$ ($A_2'$)", color="#555555", fontsize=8.5)
     ax1b.tick_params(axis="y", labelcolor="#555555")
     ax1b.set_ylim(0.95, 1.005)
     h1, l1 = ax1.get_legend_handles_labels()
     h2, l2 = ax1b.get_legend_handles_labels()
-    ax1.legend_.remove()
-    ax1.legend(h1 + h2, l1 + l2, loc="lower right", fontsize=7.0, framealpha=0.92)
+    ax1.legend(h1 + h2, l1 + l2, loc="center right", bbox_to_anchor=(0.99, 0.42), fontsize=6.6, framealpha=0.92)
 
     # Right panel: Large-Nc 1/Nc^2 evolution of 1+-gs, 1+-ex1, 1--gs, 3+-gs, 2--gs!
     su_pts = {
@@ -207,16 +219,16 @@ def fig3_dalitz_node_and_eb(t4):
     ax1.set_title(r"(a) $A_2'$ ($|\mu|=1$) Forced Node at Equilateral Center")
     ax1.legend(loc="lower center", bbox_to_anchor=(0.5, 0.01), fontsize=7.5, framealpha=0.92)
 
-    # Right: GEVP 2-state detectability contour for dE = 0.1507 sqrt(sigma) (AT2020 1+-)
+    # Right: GEVP 2-state detectability contour for unmixed CM25 (2.49%) & full-basis Herm. (9.08%)
     E1 = t4["gevp_detectability"]["E1_sqrt_sigma"]
     E2 = t4["gevp_detectability"]["E2_sqrt_sigma"]
+    E2_fm = t4["gevp_detectability"]["E2_fullmix_sqrt_sigma"]
     eps = np.logspace(-3, -0.3, 120)
-    sig_rel = np.logspace(-5, -1, 120)
-    EP, SG = np.meshgrid(eps, sig_rel)
-    # 3-sigma GEVP detection boundary at t*sqrt(sigma) = 0.3, 0.5, 0.8
     for tval, col, ls in [(0.3, "#1f77b4", "-"), (0.5, "#ff7f0e", "--"), (0.8, "#d62728", ":")]:
         ax2.plot(eps, eps * math.exp(-E2 * tval) / 3.0, color=col, ls=ls, lw=1.8,
-                 label=rf"$3\sigma$ GEVP limit at $t\sqrt{{\sigma}}={tval}$")
+                 label=rf"Unmixed $2.5\%$ ($t\sqrt{{\sigma}}={tval}$)")
+    ax2.plot(eps, eps * math.exp(-E2_fm * 0.3) / 3.0, color="#008080", ls="-.", lw=1.6,
+             label=rf"Full Herm. $9.1\%$ ($t\sqrt{{\sigma}}=0.3$)")
     ax2.fill_between(eps, 1e-5, eps * math.exp(-E2 * 0.5) / 3.0, color="#ff7f0e", alpha=0.10)
     ax2.set_xscale("log")
     ax2.set_yscale("log")
@@ -224,9 +236,9 @@ def fig3_dalitz_node_and_eb(t4):
     ax2.set_ylim(1e-5, 5e-2)
     ax2.set_xlabel(r"Operator overlap onto orthogonal $1^{+-}$ partner, $\varepsilon = |c_2|^2$")
     ax2.set_ylabel(r"Required correlator noise $\sigma_C / C(0)$")
-    ax2.set_title(rf"(b) GEVP Detectability ($E_1={E1:.3f},\, E_2={E2:.3f}\sqrt{{\sigma}}$)")
+    ax2.set_title(rf"(b) GEVP $3\sigma$ Detectability ($E_1={E1:.3f},\, E_2={E2:.3f}/{E2_fm:.3f}\sqrt{{\sigma}}$)")
     ax2.grid(True, which="both", alpha=0.25)
-    ax2.legend(loc="upper left", fontsize=7.8)
+    ax2.legend(loc="upper left", fontsize=7.2)
 
     fig.tight_layout()
     fig.savefig("figures/fig3_dalitz_node_and_eb.png")

@@ -124,6 +124,88 @@ struct ZSpline {
     cd eval(double xv) const { return cd(re.eval(xv), im.eval(xv)); }
 };
 
+// Precomputed natural cubic spline plan for fixed node vector xs and fixed query points qs
+// Eliminates repeated tridiagonal factorizations and std::upper_bound binary searches in hot loops.
+struct SplinePlan {
+    int n = 0;
+    std::vector<double> x, h, inv_h, inv_3h, mu, inv_l;
+
+    void init(const std::vector<double>& xs) {
+        x = xs;
+        n = static_cast<int>(xs.size());
+        h.resize(n - 1);
+        inv_h.resize(n - 1);
+        inv_3h.resize(n - 1);
+        for (int i = 0; i < n - 1; ++i) {
+            h[i] = x[i + 1] - x[i];
+            inv_h[i] = 1.0 / h[i];
+            inv_3h[i] = 1.0 / (3.0 * h[i]);
+        }
+        mu.assign(n, 0.0);
+        inv_l.assign(n, 0.0);
+        for (int i = 1; i < n - 1; ++i) {
+            double li = 2.0 * (x[i + 1] - x[i - 1]) - h[i - 1] * mu[i - 1];
+            inv_l[i] = 1.0 / li;
+            mu[i] = h[i] * inv_l[i];
+        }
+    }
+
+    void precompute_queries(const std::vector<double>& qs, std::vector<int>& idx, std::vector<double>& dx) const {
+        idx.resize(qs.size());
+        dx.resize(qs.size());
+        for (size_t k = 0; k < qs.size(); ++k) {
+            double xv = qs[k];
+            if (xv <= x.front()) { idx[k] = -1; dx[k] = 0.0; }
+            else if (xv >= x.back()) { idx[k] = -2; dx[k] = 0.0; }
+            else {
+                auto it = std::upper_bound(x.begin(), x.end(), xv);
+                int i = std::max(0, static_cast<int>(it - x.begin()) - 1);
+                if (i >= n - 1) i = n - 2;
+                idx[k] = i;
+                dx[k] = xv - x[i];
+            }
+        }
+    }
+
+    void fit_eval(const std::vector<cd>& ys,
+                  const std::vector<int>& idx1, const std::vector<double>& dx1, std::vector<cd>& out1,
+                  const std::vector<int>& idx2, const std::vector<double>& dx2, std::vector<cd>& out2,
+                  const std::vector<int>& idx3, const std::vector<double>& dx3, std::vector<cd>& out3,
+                  const std::vector<int>& idx4, const std::vector<double>& dx4, std::vector<cd>& out4,
+                  std::vector<cd>& z, std::vector<cd>& b, std::vector<cd>& c, std::vector<cd>& d) const {
+        z[0] = cd(0.0, 0.0);
+        for (int i = 1; i < n - 1; ++i) {
+            cd alpha = 3.0 * (ys[i + 1] - ys[i]) * inv_h[i] - 3.0 * (ys[i] - ys[i - 1]) * inv_h[i - 1];
+            z[i] = (alpha - h[i - 1] * z[i - 1]) * inv_l[i];
+        }
+        c[n - 1] = cd(0.0, 0.0);
+        b[n - 1] = cd(0.0, 0.0);
+        d[n - 1] = cd(0.0, 0.0);
+        for (int j = n - 2; j >= 0; --j) {
+            c[j] = z[j] - mu[j] * c[j + 1];
+            b[j] = (ys[j + 1] - ys[j]) * inv_h[j] - h[j] * (c[j + 1] + 2.0 * c[j]) * (1.0 / 3.0);
+            d[j] = (c[j + 1] - c[j]) * inv_3h[j];
+        }
+        auto apply = [&](const std::vector<int>& idx, const std::vector<double>& dx, std::vector<cd>& out) {
+            size_t m = idx.size();
+            out.resize(m);
+            for (size_t k = 0; k < m; ++k) {
+                int i = idx[k];
+                if (i == -1) out[k] = ys[0];
+                else if (i == -2) out[k] = ys[n - 1];
+                else {
+                    double t = dx[k];
+                    out[k] = ys[i] + t * (b[i] + t * (c[i] + t * d[i]));
+                }
+            }
+        };
+        apply(idx1, dx1, out1);
+        apply(idx2, dx2, out2);
+        apply(idx3, dx3, out3);
+        apply(idx4, dx4, out4);
+    }
+};
+
 // ---------- Exact log-factorial & Wigner small-d ----------
 std::vector<double> g_lfact;
 void init_lfact(int nmax) {
@@ -297,9 +379,12 @@ void legendre_Q_and_dQfac(int lmax, double abs_s, std::vector<double>& Q, std::v
 }
 
 // ---------- Tiny symmetric generalized eigenproblem solver (Jacobi) for small n ----------
-std::vector<double> sym_eigvals(std::vector<std::vector<double>> A) {
+// Symmetric Jacobi eigensolver returning sorted eigenvalues and eigenvector columns (vecs[row][eig_idx])
+std::pair<std::vector<double>, std::vector<std::vector<double>>> sym_eig_sorted(std::vector<std::vector<double>> A) {
     int n = static_cast<int>(A.size());
-    for (int sweep = 0; sweep < 120; ++sweep) {
+    std::vector<std::vector<double>> V(n, std::vector<double>(n, 0.0));
+    for (int i = 0; i < n; ++i) V[i][i] = 1.0;
+    for (int sweep = 0; sweep < 200; ++sweep) {
         double max_off = 0.0;
         int p = 0, q = 1;
         for (int i = 0; i < n; ++i) {
@@ -325,11 +410,140 @@ std::vector<double> sym_eigvals(std::vector<std::vector<double>> A) {
         A[p][p] = c * c * app - 2.0 * s * c * apq + s * s * aqq;
         A[q][q] = s * s * app + 2.0 * s * c * apq + c * c * aqq;
         A[p][q] = A[q][p] = 0.0;
+        for (int i = 0; i < n; ++i) {
+            double vip = V[i][p], viq = V[i][q];
+            V[i][p] = c * vip - s * viq;
+            V[i][q] = s * vip + c * viq;
+        }
     }
+    std::vector<int> ord(n);
+    for (int i = 0; i < n; ++i) ord[i] = i;
+    std::sort(ord.begin(), ord.end(), [&](int a, int b) { return A[a][a] < A[b][b]; });
     std::vector<double> ev(n);
-    for (int i = 0; i < n; ++i) ev[i] = A[i][i];
-    std::sort(ev.begin(), ev.end());
-    return ev;
+    std::vector<std::vector<double>> Vs(n, std::vector<double>(n, 0.0));
+    for (int j = 0; j < n; ++j) {
+        ev[j] = A[ord[j]][ord[j]];
+        for (int i = 0; i < n; ++i) Vs[i][j] = V[i][ord[j]];
+    }
+    return {ev, Vs};
+}
+
+// Complex Hermitian Jacobi eigensolver returning sorted eigenvalues, eigenvector columns (vecs[row][eig_idx]),
+// and max eigenvalue residual ||H v_j - lambda_j v_j||_2.
+struct HermEigResult {
+    std::vector<double> evals;
+    std::vector<std::vector<cd>> evecs;
+    double max_resid = 0.0;
+};
+
+HermEigResult herm_eig_sorted(const std::vector<std::vector<cd>>& H_in) {
+    int n = static_cast<int>(H_in.size());
+    std::vector<std::vector<cd>> A(n, std::vector<cd>(n, cd(0.0, 0.0)));
+    for (int i = 0; i < n; ++i) {
+        A[i][i] = cd(H_in[i][i].real(), 0.0);
+        for (int j = i + 1; j < n; ++j) {
+            cd avg = 0.5 * (H_in[i][j] + std::conj(H_in[j][i]));
+            A[i][j] = avg;
+            A[j][i] = std::conj(avg);
+        }
+    }
+    std::vector<std::vector<cd>> V(n, std::vector<cd>(n, cd(0.0, 0.0)));
+    for (int i = 0; i < n; ++i) V[i][i] = cd(1.0, 0.0);
+    for (int sweep = 0; sweep < 400; ++sweep) {
+        double max_off = 0.0;
+        int p = 0, q = 1;
+        for (int i = 0; i < n; ++i) {
+            for (int j = i + 1; j < n; ++j) {
+                double mag = std::abs(A[i][j]);
+                if (mag > max_off) {
+                    max_off = mag;
+                    p = i;
+                    q = j;
+                }
+            }
+        }
+        if (max_off < 1e-14) break;
+        double app = A[p][p].real(), aqq = A[q][q].real();
+        cd apq = A[p][q];
+        double r = std::abs(apq);
+        cd em = std::conj(apq) / r; // e^{-i phi}
+        double tau = (aqq - app) / (2.0 * r);
+        double t = (tau >= 0.0 ? 1.0 : -1.0) / (std::abs(tau) + std::sqrt(1.0 + tau * tau));
+        double c = 1.0 / std::sqrt(1.0 + t * t);
+        double s = t * c;
+        for (int k = 0; k < n; ++k) {
+            if (k != p && k != q) {
+                cd akp = A[k][p], akq = A[k][q];
+                cd nkp = c * akp - s * em * akq;
+                cd nkq = s * akp + c * em * akq;
+                A[k][p] = nkp;
+                A[p][k] = std::conj(nkp);
+                A[k][q] = nkq;
+                A[q][k] = std::conj(nkq);
+            }
+        }
+        A[p][p] = cd(app - t * r, 0.0);
+        A[q][q] = cd(aqq + t * r, 0.0);
+        A[p][q] = A[q][p] = cd(0.0, 0.0);
+        for (int k = 0; k < n; ++k) {
+            cd vkp = V[k][p], vkq = V[k][q];
+            V[k][p] = c * vkp - s * em * vkq;
+            V[k][q] = s * vkp + c * em * vkq;
+        }
+    }
+    std::vector<int> ord(n);
+    for (int i = 0; i < n; ++i) ord[i] = i;
+    std::sort(ord.begin(), ord.end(), [&](int a, int b) { return A[a][a].real() < A[b][b].real(); });
+    HermEigResult res;
+    res.evals.resize(n);
+    res.evecs.assign(n, std::vector<cd>(n, cd(0.0, 0.0)));
+    for (int j = 0; j < n; ++j) {
+        res.evals[j] = A[ord[j]][ord[j]].real();
+        for (int i = 0; i < n; ++i) res.evecs[i][j] = V[i][ord[j]];
+        double r2 = 0.0;
+        for (int i = 0; i < n; ++i) {
+            cd hv(0.0, 0.0);
+            for (int k = 0; k < n; ++k) hv += H_in[i][k] * res.evecs[k][j];
+            r2 += std::norm(hv - res.evals[j] * res.evecs[i][j]);
+        }
+        res.max_resid = std::max(res.max_resid, std::sqrt(r2));
+    }
+    return res;
+}
+
+std::vector<double> gen_herm_eigvals(const std::vector<std::vector<cd>>& H,
+                                     const std::vector<std::vector<double>>& S) {
+    int n = static_cast<int>(H.size());
+    std::vector<std::vector<double>> L(n, std::vector<double>(n, 0.0));
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j <= i; ++j) {
+            double s = S[i][j];
+            for (int k = 0; k < j; ++k) s -= L[i][k] * L[j][k];
+            if (i == j) L[i][j] = std::sqrt(std::max(1e-18, s));
+            else L[i][j] = s / L[j][j];
+        }
+    }
+    std::vector<std::vector<cd>> Y(n, std::vector<cd>(n, cd(0.0, 0.0)));
+    for (int col = 0; col < n; ++col) {
+        for (int i = 0; i < n; ++i) {
+            cd s = H[i][col];
+            for (int k = 0; k < i; ++k) s -= L[i][k] * Y[k][col];
+            Y[i][col] = s / L[i][i];
+        }
+    }
+    std::vector<std::vector<cd>> Z(n, std::vector<cd>(n, cd(0.0, 0.0)));
+    for (int row = 0; row < n; ++row) {
+        for (int j = 0; j < n; ++j) {
+            cd s = Y[row][j];
+            for (int k = 0; k < j; ++k) s -= L[j][k] * Z[row][k];
+            Z[row][j] = s / L[j][j];
+        }
+    }
+    return herm_eig_sorted(Z).evals;
+}
+
+std::vector<double> sym_eigvals(std::vector<std::vector<double>> A) {
+    return sym_eig_sorted(std::move(A)).first;
 }
 
 std::vector<double> gen_sym_eigvals(const std::vector<std::vector<double>>& H,
@@ -652,12 +866,36 @@ double two_gluon_E_multi(const PairGrid& pg, int J, int sym_type, const std::vec
 // ---------- Three-gluon helicity engine (Section V of arXiv:2503.15146v1) ----------
 // Kinematic factor IDs:
 //   0: 1
-//   1: 1 + exp(+i phi13) + exp(-i phi23)   (f_+ for mu=+1 in A2')
-//   2: 1 + exp(-i phi13) + exp(+i phi23)   (f_- for mu=-1 in A2', = conj(f_+))
-//   3: exp(+i phi13)
-//   4: exp(-i phi13)
-//   5: exp(+i phi23)
-//   6: exp(-i phi23)
+//   1..6 (m=1) or 10*m + k (m >= 1, k in 1..6):
+//     k=1: 1 + e13^m + e23^-m   (f_+ for +m in A2')
+//     k=2: 1 + e13^-m + e23^m   (f_- for -m in A2')
+//     k=3: e13^m
+//     k=4: e13^-m
+//     k=5: e23^m
+//     k=6: e23^-m
+cd cpow_pos(cd z, int m) {
+    cd r(1.0, 0.0);
+    for (int i = 0; i < m; ++i) r *= z;
+    return r;
+}
+
+cd eval_gid_from_e(int gid, cd e13, cd e23) {
+    if (gid == 0) return cd(1.0, 0.0);
+    int m = (gid <= 6) ? 1 : (gid / 10);
+    int k = (gid <= 6) ? gid : (gid % 10);
+    cd em13 = (m == 1) ? e13 : cpow_pos(e13, m);
+    cd em23 = (m == 1) ? e23 : cpow_pos(e23, m);
+    switch (k) {
+        case 1: return cd(1.0, 0.0) + em13 + std::conj(em23);
+        case 2: return cd(1.0, 0.0) + std::conj(em13) + em23;
+        case 3: return em13;
+        case 4: return std::conj(em13);
+        case 5: return em23;
+        case 6: return std::conj(em23);
+        default: throw std::runtime_error("bad gid");
+    }
+}
+
 cd gamma_eval(int gid, double u, double p12, double p3) {
     if (gid == 0) return cd(1.0, 0.0);
     double sq = std::sqrt(4.0 * p12 * p12 + p3 * p3);
@@ -666,15 +904,7 @@ cd gamma_eval(int gid, double u, double p12, double p3) {
     double d23 = sq - u * p3;
     cd e13(-(u * sq + p3) / d13, 2.0 * p12 * su / d13);
     cd e23((u * sq - p3) / d23, 2.0 * p12 * su / d23);
-    switch (gid) {
-        case 1: return cd(1.0, 0.0) + e13 + std::conj(e23);
-        case 2: return cd(1.0, 0.0) + std::conj(e13) + e23;
-        case 3: return e13;
-        case 4: return std::conj(e13);
-        case 5: return e23;
-        case 6: return std::conj(e23);
-        default: throw std::runtime_error("bad gid");
-    }
+    return eval_gid_from_e(gid, e13, e23);
 }
 
 struct Term3g {
@@ -684,21 +914,22 @@ struct Term3g {
     int gid;
 };
 
-// Direct construction of symmetric C=-1 states from Table VI / Eqs. (119)-(122) of arXiv:2503.15146v1!
+// Direct construction of symmetric C=-1 states from Table VI of arXiv:2503.15146v1 for ALL |mu|=0,1,2,3!
 // Note: unnormalized relative to |Psi_ab> (caller divides by sqrt(norm_sq))!
 std::vector<Term3g> build_3g_state(const std::string& kind, int J, int P) {
-    // kind: "A2p_0", "A2pp_0", "A2p_1", "A2pp_1"
+    // kind: "A2p_m" or "A2pp_m" for m = 0, 1, 2, 3
     // In Table VI, for sigma = +1 (C = -1):
-    //   P = sgn * (-1)^mu, so sgn = P * (-1)^mu!
+    //   P = sgn * (-1)^mu  =>  sgn = P * (-1)^mu
     //   Coefficient of -mu block is -sigma * (-1)^{J+mu} = -(-1)^{J+mu}
     std::vector<Term3g> t;
     if (kind == "A2p_0") {
-        // mu = 0, J must be odd; P = sgn
+        if (J % 2 == 0) return t;
         int sgn = P;
         double c = 1.0 / std::sqrt(2.0);
         t.push_back({c, 0, +1, +1, +1, 0});
         t.push_back({c * sgn, 0, -1, -1, -1, 0});
     } else if (kind == "A2pp_0") {
+        if (J % 2 == 0) return t;
         int sgn = P;
         double c = 1.0 / std::sqrt(6.0);
         t.push_back({c, 0, -1, +1, +1, 0});
@@ -707,36 +938,40 @@ std::vector<Term3g> build_3g_state(const std::string& kind, int J, int P) {
         t.push_back({c * sgn, 0, -1, -1, +1, 0});
         t.push_back({c, 0, +1, -1, +1, 0});
         t.push_back({c * sgn, 0, -1, +1, -1, 0});
-    } else if (kind == "A2p_1") {
-        // mu = 1, P = sgn * (-1)^1 = -sgn => sgn = -P
-        // -(-1)^{J+1} = +(-1)^J
-        int sgn = -P;
-        int mfac = (J % 2 == 0) ? 1 : -1;
-        // Raw Table VI factor 1/sqrt(4) = 1/2 (normalized separately by exact <Psi|Psi>)
-        double c = 0.5;
-        t.push_back({c, +1, +1, +1, +1, 1});
-        t.push_back({c * sgn, +1, -1, -1, -1, 1});
-        t.push_back({c * mfac, -1, +1, +1, +1, 2});
-        t.push_back({c * mfac * sgn, -1, -1, -1, -1, 2});
-    } else if (kind == "A2pp_1") {
-        // mu = 1, sgn = -P, -(-1)^{J+1} = +(-1)^J
-        int sgn = -P;
-        int mfac = (J % 2 == 0) ? 1 : -1;
-        double c = 1.0 / std::sqrt(12.0);
-        // mu = +1: (-++ +/- +--) + e^{-i phi23}(++- +/- --+) + e^{+i phi13}(+-+ +/- -+-)
-        t.push_back({c, +1, -1, +1, +1, 0});
-        t.push_back({c * sgn, +1, +1, -1, -1, 0});
-        t.push_back({c, +1, +1, +1, -1, 6});
-        t.push_back({c * sgn, +1, -1, -1, +1, 6});
-        t.push_back({c, +1, +1, -1, +1, 3});
-        t.push_back({c * sgn, +1, -1, +1, -1, 3});
-        // mu = -1: mfac * [ (+-+ +/- -+-) + e^{-i phi13}(++- +/- --+) + e^{+i phi23}(-++ +/- +--) ]
-        t.push_back({c * mfac, -1, +1, -1, +1, 0});
-        t.push_back({c * mfac * sgn, -1, -1, +1, -1, 0});
-        t.push_back({c * mfac, -1, +1, +1, -1, 4});
-        t.push_back({c * mfac * sgn, -1, -1, -1, +1, 4});
-        t.push_back({c * mfac, -1, -1, +1, +1, 5});
-        t.push_back({c * mfac * sgn, -1, +1, -1, -1, 5});
+    } else {
+        auto pos = kind.rfind('_');
+        if (pos == std::string::npos) throw std::runtime_error("bad 3g kind: " + kind);
+        std::string fam = kind.substr(0, pos);
+        int m = std::stoi(kind.substr(pos + 1));
+        if (m < 1 || m > J) return t;
+        int sgn = (m % 2 == 0) ? P : -P;
+        int mfac = ((J + m) % 2 == 0) ? -1 : 1;
+        int gbase = (m == 1) ? 0 : (10 * m);
+        if (fam == "A2p") {
+            double c = 0.5;
+            t.push_back({c, +m, +1, +1, +1, gbase + 1});
+            t.push_back({c * sgn, +m, -1, -1, -1, gbase + 1});
+            t.push_back({c * mfac, -m, +1, +1, +1, gbase + 2});
+            t.push_back({c * mfac * sgn, -m, -1, -1, -1, gbase + 2});
+        } else if (fam == "A2pp") {
+            double c = 1.0 / std::sqrt(12.0);
+            // mu = +m: (-++ +/- +--) + e^{-i m phi23}(++- +/- --+) + e^{+i m phi13}(+-+ +/- -+-)
+            t.push_back({c, +m, -1, +1, +1, 0});
+            t.push_back({c * sgn, +m, +1, -1, -1, 0});
+            t.push_back({c, +m, +1, +1, -1, gbase + 6});
+            t.push_back({c * sgn, +m, -1, -1, +1, gbase + 6});
+            t.push_back({c, +m, +1, -1, +1, gbase + 3});
+            t.push_back({c * sgn, +m, -1, +1, -1, gbase + 3});
+            // mu = -m: mfac * [ (+-+ +/- -+-) + e^{-i m phi13}(++- +/- --+) + e^{+i m phi23}(-++ +/- +--) ]
+            t.push_back({c * mfac, -m, +1, -1, +1, 0});
+            t.push_back({c * mfac * sgn, -m, -1, +1, -1, 0});
+            t.push_back({c * mfac, -m, +1, +1, -1, gbase + 4});
+            t.push_back({c * mfac * sgn, -m, -1, -1, +1, gbase + 4});
+            t.push_back({c * mfac, -m, -1, +1, +1, gbase + 5});
+            t.push_back({c * mfac * sgn, -m, +1, -1, -1, gbase + 5});
+        } else {
+            throw std::runtime_error("bad 3g family: " + fam);
+        }
     }
     return t;
 }
@@ -790,20 +1025,8 @@ std::pair<double, double> norm_and_kin_3g(const std::vector<Term3g>& A, double a
                     double c23 = std::clamp((w1 * w1 - w2 * w2 - w3 * w3) / (2.0 * w2 * w3), -1.0, 1.0);
                     cd e13(c13, std::sqrt(std::max(0.0, 1.0 - c13 * c13)));
                     cd e23(c23, std::sqrt(std::max(0.0, 1.0 - c23 * c23)));
-                    auto evalg = [&](int g) -> cd {
-                        switch (g) {
-                            case 0: return cd(1.0, 0.0);
-                            case 1: return cd(1.0, 0.0) + e13 + std::conj(e23);
-                            case 2: return cd(1.0, 0.0) + std::conj(e13) + e23;
-                            case 3: return e13;
-                            case 4: return std::conj(e13);
-                            case 5: return e23;
-                            case 6: return std::conj(e23);
-                            default: return cd(0.0, 0.0);
-                        }
-                    };
                     for (const auto& [pr, coef] : gpair) {
-                        gval += coef * (std::conj(evalg(pr.first)) * evalg(pr.second)).real();
+                        gval += coef * (std::conj(eval_gid_from_e(pr.first, e13, e23)) * eval_gid_from_e(pr.second, e13, e23)).real();
                     }
                 }
                 ov += wt * gval;
@@ -831,9 +1054,9 @@ struct Solver3gConfig {
 
 // Precompute Theta table on p12 spline nodes at one x value for a given (a, b, gid, jmax)
 // Keys needed: (j12, l12, dl) where dl in {-2, 0, +2} and |l12| <= j12.
-double pot_or_id_3g(const std::vector<Term3g>& A, double aA, double bA,
-                    const std::vector<Term3g>& B, double aB, double bB,
-                    int J, const Solver3gConfig& cfg, bool identity_mode = false) {
+cd pot_or_id_3g_c(const std::vector<Term3g>& A, double aA, double bA,
+                  const std::vector<Term3g>& B, double aB, double bB,
+                  int J, const Solver3gConfig& cfg, bool identity_mode = false) {
     // Check which gids and dls are actually needed!
     std::vector<int> gidsA, gidsB;
     auto push_uniq = [](std::vector<int>& v, int x) {
@@ -894,10 +1117,11 @@ double pot_or_id_3g(const std::vector<Term3g>& A, double aA, double bA,
     // Check which (j12, l12) actually have nonzero C coefficients!
     // Precompute d^J_{mu, l12 - l3}(pi/2) for mu in {-1, 0, +1}, l3 in {-1, +1}
     struct PairContrib {
-        double coef; // (C_A)* C_B (Eq. 143)
+        cd coef; // Exact complex (C_A)* C_B from Eq. (143): exp(i pi/2 * ((l2-l2bar)+(l1bar-l1)+(mubar-mu)))
         int gidA, gidB;
         int il12A, il12B; // 0:(-1,-1), 1:(-1,+1), 2:(+1,-1), 3:(+1,+1)
     };
+    static constexpr cd I_POW[4] = {cd(1.0, 0.0), cd(0.0, 1.0), cd(-1.0, 0.0), cd(0.0, -1.0)};
     const int idl_of[4] = {1, 0, 2, 1};
     // Index by (j12, l12+jmax)
     std::vector<std::vector<PairContrib>> active((jmax + 1) * n_l12);
@@ -917,10 +1141,10 @@ double pot_or_id_3g(const std::vector<Term3g>& A, double aA, double bA,
                     if (std::abs(mB) > J) continue;
                     double dB = wigner_d_single(J, tb.mu, mB, 0.5 * PI);
                     if (std::abs(dB) < 1e-15) continue;
-                    // Eq. (143) phase: (-1)^{(l2B-l2A)/2 + (l1A-l1B)/2 + (muA-muB)/2}
-                    int exp_ph = (tb.l2 - ta.l2) / 2 + (ta.l1 - tb.l1) / 2 + (ta.mu - tb.mu) / 2;
-                    double ph = (std::abs(exp_ph) % 2 == 0) ? 1.0 : -1.0;
-                    double cf = ta.coeff * tb.coeff * ph * 0.5 * (2.0 * j12 + 1.0) * dA * dB;
+                    // Exact Eq. (143) phase (handles odd mubar - mu giving +/-i!)
+                    int q_ph = (tb.l2 - ta.l2) + (ta.l1 - tb.l1) + (ta.mu - tb.mu);
+                    cd ph = I_POW[((q_ph % 4) + 4) % 4];
+                    cd cf = ph * (ta.coeff * tb.coeff * 0.5 * (2.0 * j12 + 1.0) * dA * dB);
                     if (std::abs(cf) < 1e-15) continue;
                     int il12A = (ta.l1 == 1 ? 2 : 0) + (ta.l2 == 1 ? 1 : 0);
                     int il12B = (tb.l1 == 1 ? 2 : 0) + (tb.l2 == 1 ? 1 : 0);
@@ -993,7 +1217,7 @@ double pot_or_id_3g(const std::vector<Term3g>& A, double aA, double bA,
 
     // Map unique (side, gid, j12, il, idl) needed
     // And for identity_mode, skip PairGrid completely: just sum int p3 dp3 int dp12/4 |Psi_tilde|^2 * 4 = int p3 dp3 dp12 |Psi_tilde|^2!
-    double total = 0.0;
+    cd total(0.0, 0.0);
     Quad qp_id = gauss_legendre(80);
     std::vector<cd> ysp(Nsp);
 
@@ -1104,7 +1328,7 @@ double pot_or_id_3g(const std::vector<Term3g>& A, double aA, double bA,
                             double dp12 = 0.5 * p12_max * qp_id.w[ip];
                             s += dp12 * std::conj(fid[kA][ip]) * fid[kB][ip];
                         }
-                        total += w_p3 * pc.coef * s.real();
+                        total += w_p3 * pc.coef * s;
                     } else {
                         const auto& cwl = Cw[j12 * 16 + pc.il12A * 4 + pc.il12B];
                         if (cwl.empty()) continue;
@@ -1115,13 +1339,625 @@ double pot_or_id_3g(const std::vector<Term3g>& A, double aA, double bA,
                         // Eq. (141) has (dpbar/2)(dp/2) = 1/4, and (139) has 4 * (1/4) = 1!
                         // Wait: check two-body (60) vs (59): in (59), factor 4 w1 w2 = 4 pbar p; in (141), (dpbar/2)(dp/2)*4 = dpbar dp!
                         // So eval_l_pair computes int p dp pbar dpbar O_l, which MATCHES Eq. (60) & (141) directly!
-                        total += w_p3 * pc.coef * v_sum.real();
+                        total += w_p3 * pc.coef * v_sum;
                     }
                 }
             }
         }
     }
     return identity_mode ? total : 3.0 * total;
+}
+
+double pot_or_id_3g(const std::vector<Term3g>& A, double aA, double bA,
+                    const std::vector<Term3g>& B, double aB, double bB,
+                    int J, const Solver3gConfig& cfg, bool identity_mode = false) {
+    cd total = pot_or_id_3g_c(A, aA, bA, B, aB, bB, J, cfg, identity_mode);
+    if (std::abs(total.imag()) > 1e-7 * std::max(1.0, std::abs(total.real()))) {
+        std::cerr << "WARNING: nonzero imag in pot_or_id_3g: " << total << "\n";
+    }
+    return total.real();
+}
+
+// ---------- Shared-(a,b) simultaneous N x N full-basis Hamiltonian matrix builder ----------
+// Computes V[r][c] (normalized by sqrt(ov[r]*ov[c])) and optional diagonal id_wick[r] in ONE pass
+// over (ix, j12, il) so PairGrid, dtab, eval_theta, and eval_l_pair are reused across all pairs!
+struct FullBasisResult {
+    std::vector<std::string> names;
+    double a = 0.0, b = 0.0;
+    std::vector<double> norms;
+    std::vector<double> kins;
+    std::vector<double> id_wick_ratios;
+    std::vector<std::vector<cd>> H;
+    std::vector<double> evals;           // True complex Hermitian eigenvalues of H = H^dag
+    std::vector<double> evals_real_only; // Eigenvalues of Re(H) only (for comparison)
+    std::vector<std::vector<cd>> evecs;  // evecs[row][eig_idx]
+    double max_imag_offdiag = 0.0;
+    double max_herm_err = 0.0;
+    double max_eig_resid = 0.0;
+    double max_offdiag_ov_err = 0.0;
+    double max_offdiag_kin_err = 0.0;
+};
+
+FullBasisResult eval_full_basis_3g(const std::vector<std::string>& names, int J, int P,
+                                   double a, double b, const Solver3gConfig& cfg,
+                                   bool check_id = false, bool check_orth = false,
+                                   bool check_herm = false) {
+    int nb = static_cast<int>(names.size());
+    std::vector<std::vector<Term3g>> basis(nb);
+    FullBasisResult res;
+    res.names = names;
+    res.a = a;
+    res.b = b;
+    res.norms.assign(nb, 0.0);
+    res.kins.assign(nb, 0.0);
+    res.id_wick_ratios.assign(nb, -1.0);
+    res.H.assign(nb, std::vector<cd>(nb, cd(0.0, 0.0)));
+    for (int r = 0; r < nb; ++r) {
+        basis[r] = build_3g_state(names[r], J, P);
+        if (basis[r].empty()) throw std::runtime_error("empty basis state: " + names[r]);
+        auto [ov, kin] = norm_and_kin_3g(basis[r], a, b, basis[r], a, b, 48);
+        res.norms[r] = ov;
+        res.kins[r] = kin / ov;
+    }
+    if (check_orth) {
+        for (int r = 0; r < nb; ++r) {
+            for (int c = r + 1; c < nb; ++c) {
+                auto [ov, kin] = norm_and_kin_3g(basis[r], a, b, basis[c], a, b, 48);
+                res.max_offdiag_ov_err = std::max(res.max_offdiag_ov_err, std::abs(ov) / std::sqrt(res.norms[r] * res.norms[c]));
+                res.max_offdiag_kin_err = std::max(res.max_offdiag_kin_err, std::abs(kin) / std::sqrt(res.norms[r] * res.norms[c]));
+            }
+        }
+    }
+
+    int jmax = cfg.jmax;
+    int n_l12 = 2 * jmax + 1;
+    int lmax = jmax + 2;
+    double c_coul = 1.5 * cfg.alpha_s;
+    double c_lin = cfg.c_lin;
+    double v_scale = 2.8 / std::sqrt(a);
+    PairGrid pg(cfg.Nv, cfg.Nvb, lmax, v_scale, cfg.split_linear);
+    Quad qu = gauss_legendre(cfg.Nu);
+    static constexpr cd I_POW[4] = {cd(1.0, 0.0), cd(0.0, 1.0), cd(-1.0, 0.0), cd(0.0, -1.0)};
+    const int idl_of[4] = {1, 0, 2, 1};
+    const int l1_of[4] = {-1, -1, +1, +1};
+    const int l2_of[4] = {-1, +1, -1, +1};
+
+    // Determine which dl indices are needed
+    bool need_dl[3] = {false, false, false};
+    for (int r = 0; r < nb; ++r)
+        for (const auto& t : basis[r]) need_dl[(t.l1 - t.l2) / 2 + 1] = true;
+
+    auto d_idx = [&](int idl, int il, int iu, int j) {
+        return (((idl * n_l12 + il) * cfg.Nu + iu) * (jmax + 1) + j);
+    };
+    std::vector<double> dtab(3 * n_l12 * cfg.Nu * (jmax + 1), 0.0), dtmp;
+    for (int idl = 0; idl < 3; ++idl) {
+        if (!need_dl[idl]) continue;
+        int dl = (idl - 1) * 2;
+        for (int il = 0; il < n_l12; ++il) {
+            int l12 = il - jmax;
+            for (int iu = 0; iu < cfg.Nu; ++iu) {
+                double u = qu.x[iu];
+                double c2 = std::sqrt(std::max(0.0, 0.5 * (1.0 + u)));
+                double s2 = std::sqrt(std::max(0.0, 0.5 * (1.0 - u)));
+                wigner_d_table(jmax, l12, dl, u, c2, s2, dtmp);
+                for (int j = 0; j <= jmax; ++j) dtab[d_idx(idl, il, iu, j)] = dtmp[j];
+            }
+        }
+    }
+
+    // Precompute Cw
+    std::vector<std::vector<std::pair<int, double>>> Cw((jmax + 1) * 16);
+    for (int j12 = 0; j12 <= jmax; ++j12) {
+        for (int ilA = 0; ilA < 4; ++ilA) {
+            for (int ilB = 0; ilB < 4; ++ilB) {
+                auto& vec = Cw[j12 * 16 + ilA * 4 + ilB];
+                for (int s = 0; s <= 2; ++s) {
+                    for (int l = std::abs(j12 - s); l <= j12 + s; ++l) {
+                        double wt = two_body_C(j12, l, s, l1_of[ilA], l2_of[ilA])
+                                  * two_body_C(j12, l, s, l1_of[ilB], l2_of[ilB]);
+                        if (std::abs(wt) > 1e-15) vec.push_back({l, wt});
+                    }
+                }
+            }
+        }
+    }
+
+    // Precompute per-(j12, l12) matrix contributions across all (r <= c)
+    struct MatPC {
+        int r, c;
+        cd coef;
+        int gidA, gidB;
+        int il12A, il12B;
+    };
+    std::vector<std::vector<MatPC>> active((jmax + 1) * n_l12);
+    // Precompute d^J_{mu, m}(pi/2) table for |mu| <= J, |m| <= J
+    int mspan = 2 * J + 1;
+    std::vector<double> dJtab(mspan * mspan, 0.0);
+    for (int mu = -J; mu <= J; ++mu)
+        for (int m = -J; m <= J; ++m)
+            dJtab[(mu + J) * mspan + (m + J)] = wigner_d_single(J, mu, m, 0.5 * PI);
+
+    for (int j12 = 0; j12 <= jmax; ++j12) {
+        for (int l12 = -j12; l12 <= j12; ++l12) {
+            auto& bucket = active[j12 * n_l12 + (l12 + jmax)];
+            // Merge into map keyed by (r, c, gidA, gidB, il12A, il12B)
+            std::map<std::tuple<int, int, int, int, int, int>, cd> acc_map;
+            for (int r = 0; r < nb; ++r) {
+                for (const auto& ta : basis[r]) {
+                    if (j12 < std::abs(ta.l1 - ta.l2)) continue;
+                    int mA = l12 - ta.l3;
+                    if (std::abs(mA) > J) continue;
+                    double dA = dJtab[(ta.mu + J) * mspan + (mA + J)];
+                    if (std::abs(dA) < 1e-15) continue;
+                    int il12A = (ta.l1 == 1 ? 2 : 0) + (ta.l2 == 1 ? 1 : 0);
+                    for (int c = (check_herm ? 0 : r); c < nb; ++c) {
+                        for (const auto& tb : basis[c]) {
+                            if (ta.l3 != tb.l3) continue;
+                            if (j12 < std::abs(tb.l1 - tb.l2)) continue;
+                            int mB = l12 - tb.l3;
+                            if (std::abs(mB) > J) continue;
+                            double dB = dJtab[(tb.mu + J) * mspan + (mB + J)];
+                            if (std::abs(dB) < 1e-15) continue;
+                            int q_ph = (tb.l2 - ta.l2) + (ta.l1 - tb.l1) + (ta.mu - tb.mu);
+                            cd ph = I_POW[((q_ph % 4) + 4) % 4];
+                            cd cf = ph * (ta.coeff * tb.coeff * 0.5 * (2.0 * j12 + 1.0) * dA * dB);
+                            if (std::abs(cf) < 1e-15) continue;
+                            int il12B = (tb.l1 == 1 ? 2 : 0) + (tb.l2 == 1 ? 1 : 0);
+                            acc_map[{r, c, ta.gid, tb.gid, il12A, il12B}] += cf;
+                        }
+                    }
+                }
+            }
+            for (const auto& [k, cf] : acc_map) {
+                if (std::abs(cf) > 1e-15) {
+                    auto [r, c, gA, gB, iA, iB] = k;
+                    bucket.push_back({r, c, cf, gA, gB, iA, iB});
+                }
+            }
+        }
+    }
+
+    double p3_max = std::max(5.0, b + 5.5 / std::sqrt(3.0 * a));
+    double p12_max = std::max(5.0, 0.5 * b + 4.5 / std::sqrt(2.0 * a));
+    Quad qx = gauss_legendre(cfg.Nx);
+    Quad qp_id = gauss_legendre(80);
+    int Nsp = cfg.Np_spline;
+    std::vector<double> psp(Nsp);
+    for (int i = 0; i < Nsp; ++i) {
+        double t = static_cast<double>(i) / (Nsp - 1);
+        psp[i] = p12_max * std::pow(t, 2.5);
+    }
+    SplinePlan splan;
+    splan.init(psp);
+    std::vector<int> idx_p, idx_m, idx_pc, idx_mc;
+    std::vector<double> dx_p, dx_m, dx_pc, dx_mc;
+    splan.precompute_queries(pg.Pp, idx_p, dx_p);
+    splan.precompute_queries(pg.Pm, idx_m, dx_m);
+    splan.precompute_queries(pg.Ppc, idx_pc, dx_pc);
+    splan.precompute_queries(pg.Pmc, idx_mc, dx_mc);
+    std::vector<cd> sp_z(Nsp), sp_b(Nsp), sp_c(Nsp), sp_d(Nsp);
+
+    // Map unique gids appearing in basis to compact slots 0..ngid-1
+    std::vector<int> uniq_gids;
+    std::map<int, int> gid_slot;
+    for (int r = 0; r < nb; ++r) {
+        for (const auto& t : basis[r]) {
+            if (gid_slot.find(t.gid) == gid_slot.end()) {
+                gid_slot[t.gid] = static_cast<int>(uniq_gids.size());
+                uniq_gids.push_back(t.gid);
+            }
+        }
+    }
+    int ngid = static_cast<int>(uniq_gids.size());
+    int Nu = cfg.Nu;
+    int Nid = static_cast<int>(qp_id.x.size());
+    std::vector<double> pid(Nid), wpid(Nid);
+    for (int ip = 0; ip < Nid; ++ip) {
+        pid[ip] = 0.5 * p12_max * (qp_id.x[ip] + 1.0);
+        wpid[ip] = 0.5 * p12_max * qp_id.w[ip];
+    }
+    // Precompute p12-only sqrt(p12), 4*p12^2
+    std::vector<double> sp_sqp(Nsp), sp_4p2(Nsp), sp_8p2(Nsp);
+    for (int i = 0; i < Nsp; ++i) {
+        sp_sqp[i] = std::sqrt(psp[i]);
+        sp_4p2[i] = 4.0 * psp[i] * psp[i];
+        sp_8p2[i] = 8.0 * psp[i] * psp[i];
+    }
+    std::vector<double> id_sqp(Nid), id_4p2(Nid), id_8p2(Nid);
+    for (int i = 0; i < Nid; ++i) {
+        id_sqp[i] = std::sqrt(pid[i]);
+        id_4p2[i] = 4.0 * pid[i] * pid[i];
+        id_8p2[i] = 8.0 * pid[i] * pid[i];
+    }
+
+    // Reusable per-ix tables & scratch arrays (zero heap churn inside (j12, il) loop)
+    std::vector<double> bwt_sp(Nsp * Nu), bwt_id(Nid * Nu);
+    std::vector<cd> gam_sp(ngid * Nsp * Nu), gam_id(ngid * Nid * Nu);
+    std::vector<std::vector<cd>> fp, fm, fpc, fmc, fid;
+    std::vector<std::pair<int, int>> keys;
+    std::vector<bool> zero_key;
+    std::vector<std::vector<cd>> Vmat(nb, std::vector<cd>(nb, cd(0.0, 0.0)));
+    std::vector<cd> id_diag(nb, cd(0.0, 0.0));
+    std::vector<cd> ysp(Nsp);
+
+    // Precompute per-ix base weights & gamma evaluations ONCE per ix (shared by ALL j12, il!)
+    std::vector<cd> lcache_val;
+    std::vector<int> lcache_gen;
+    std::vector<cd> idcache_val;
+    std::vector<int> idcache_gen;
+    int gen = 0;
+
+    for (int ix = 0; ix < cfg.Nx; ++ix) {
+        double p3 = 0.5 * p3_max * (qx.x[ix] + 1.0);
+        double dp3 = 0.5 * p3_max * qx.w[ix];
+        double w_p3 = p3 * p3 * dp3;
+        double p3_2 = p3 * p3;
+        std::vector<double> gu_tab(Nu), om_u2(Nu);
+        for (int iu = 0; iu < Nu; ++iu) {
+            double u = qu.x[iu];
+            gu_tab[iu] = qu.w[iu] * std::exp(-0.5 * a * p3_2 * u * u);
+            om_u2[iu] = 2.0 * p3_2 * (1.0 - u * u);
+        }
+        for (int i = 0; i < Nsp; ++i) {
+            double sq = std::sqrt(sp_4p2[i] + p3_2);
+            double F = (sp_sqp[i] / (2.0 * std::sqrt(sq))) * std::exp(-0.5 * a * (6.0 * b * b - 4.0 * b * (sq + p3) + sp_4p2[i] + 3.0 * p3_2));
+            for (int iu = 0; iu < Nu; ++iu) {
+                double kin = std::sqrt(std::max(0.0, sp_8p2[i] + om_u2[iu]));
+                bwt_sp[i * Nu + iu] = F * kin * gu_tab[iu];
+            }
+            for (int g = 0; g < ngid; ++g) {
+                int gid = uniq_gids[g];
+                cd* dst = &gam_sp[(g * Nsp + i) * Nu];
+                if (gid == 0) {
+                    for (int iu = 0; iu < Nu; ++iu) dst[iu] = cd(1.0, 0.0);
+                } else {
+                    for (int iu = 0; iu < Nu; ++iu) dst[iu] = gamma_eval(gid, qu.x[iu], psp[i], p3);
+                }
+            }
+        }
+        if (check_id) {
+            for (int i = 0; i < Nid; ++i) {
+                double sq = std::sqrt(id_4p2[i] + p3_2);
+                double F = (id_sqp[i] / (2.0 * std::sqrt(sq))) * std::exp(-0.5 * a * (6.0 * b * b - 4.0 * b * (sq + p3) + id_4p2[i] + 3.0 * p3_2));
+                for (int iu = 0; iu < Nu; ++iu) {
+                    double kin = std::sqrt(std::max(0.0, id_8p2[i] + om_u2[iu]));
+                    bwt_id[i * Nu + iu] = F * kin * gu_tab[iu];
+                }
+                for (int g = 0; g < ngid; ++g) {
+                    int gid = uniq_gids[g];
+                    cd* dst = &gam_id[(g * Nid + i) * Nu];
+                    if (gid == 0) {
+                        for (int iu = 0; iu < Nu; ++iu) dst[iu] = cd(1.0, 0.0);
+                    } else {
+                        for (int iu = 0; iu < Nu; ++iu) dst[iu] = gamma_eval(gid, qu.x[iu], pid[i], p3);
+                    }
+                }
+            }
+        }
+
+        for (int j12 = 0; j12 <= jmax; ++j12) {
+            for (int il = 0; il < n_l12; ++il) {
+                const auto& bucket = active[j12 * n_l12 + il];
+                if (bucket.empty()) continue;
+                int l12 = il - jmax;
+                auto is_zero_sym = [&](int gid, int idl) {
+                    return (gid == 0 && idl == 1 && ((j12 + l12) % 2 != 0));
+                };
+                keys.clear();
+                auto get_key = [&](int gid, int idl) -> int {
+                    for (size_t k = 0; k < keys.size(); ++k)
+                        if (keys[k].first == gid && keys[k].second == idl) return static_cast<int>(k);
+                    keys.emplace_back(gid, idl);
+                    return static_cast<int>(keys.size()) - 1;
+                };
+                for (const auto& pc : bucket) {
+                    get_key(pc.gidA, idl_of[pc.il12A]);
+                    get_key(pc.gidB, idl_of[pc.il12B]);
+                }
+                int nk = static_cast<int>(keys.size());
+                zero_key.assign(nk, false);
+                if (static_cast<int>(fp.size()) < nk) {
+                    fp.resize(nk); fm.resize(nk); fpc.resize(nk); fmc.resize(nk);
+                    if (check_id) fid.resize(nk);
+                }
+                for (int k = 0; k < nk; ++k) {
+                    auto [gid, idl] = keys[k];
+                    if (is_zero_sym(gid, idl)) {
+                        zero_key[k] = true;
+                        continue;
+                    }
+                    int g = gid_slot[gid];
+                    const double* dptr = &dtab[d_idx(idl, il, 0, j12)];
+                    int stride_u = jmax + 1;
+                    for (int i = 0; i < Nsp; ++i) {
+                        const double* bw = &bwt_sp[i * Nu];
+                        const cd* gm = &gam_sp[(g * Nsp + i) * Nu];
+                        cd acc(0.0, 0.0);
+                        if (gid == 0) {
+                            double ar = 0.0;
+                            for (int iu = 0; iu < Nu; ++iu) ar += bw[iu] * dptr[iu * stride_u];
+                            acc = cd(ar, 0.0);
+                        } else {
+                            for (int iu = 0; iu < Nu; ++iu) acc += (bw[iu] * dptr[iu * stride_u]) * gm[iu];
+                        }
+                        ysp[i] = acc;
+                    }
+                    splan.fit_eval(ysp, idx_p, dx_p, fp[k], idx_m, dx_m, fm[k], idx_pc, dx_pc, fpc[k], idx_mc, dx_mc, fmc[k], sp_z, sp_b, sp_c, sp_d);
+                    if (check_id) {
+                        fid[k].resize(Nid);
+                        for (int i = 0; i < Nid; ++i) {
+                            const double* bw = &bwt_id[i * Nu];
+                            const cd* gm = &gam_id[(g * Nid + i) * Nu];
+                            cd acc(0.0, 0.0);
+                            if (gid == 0) {
+                                double ar = 0.0;
+                                for (int iu = 0; iu < Nu; ++iu) ar += bw[iu] * dptr[iu * stride_u];
+                                acc = cd(ar, 0.0);
+                            } else {
+                                for (int iu = 0; iu < Nu; ++iu) acc += (bw[iu] * dptr[iu * stride_u]) * gm[iu];
+                            }
+                            fid[k][i] = acc;
+                        }
+                    }
+                }
+                // Flat generation-stamped cache keyed by (kA, kB, l) — shared across all (il12A, il12B)!
+                ++gen;
+                int lneed = nk * nk * (lmax + 1);
+                if (static_cast<int>(lcache_gen.size()) < lneed) {
+                    lcache_val.assign(lneed, cd(0.0, 0.0));
+                    lcache_gen.assign(lneed, 0);
+                }
+                int idneed = nk * nk;
+                if (check_id && static_cast<int>(idcache_gen.size()) < idneed) {
+                    idcache_val.assign(idneed, cd(0.0, 0.0));
+                    idcache_gen.assign(idneed, 0);
+                }
+                for (const auto& pc : bucket) {
+                    int kA = get_key(pc.gidA, idl_of[pc.il12A]);
+                    int kB = get_key(pc.gidB, idl_of[pc.il12B]);
+                    if (zero_key[kA] || zero_key[kB]) continue;
+                    if (check_id && pc.r == pc.c && pc.il12A == pc.il12B) {
+                        int ik = kA * nk + kB;
+                        if (idcache_gen[ik] != gen) {
+                            cd s(0.0, 0.0);
+                            for (int ip = 0; ip < Nid; ++ip) s += wpid[ip] * std::conj(fid[kA][ip]) * fid[kB][ip];
+                            idcache_val[ik] = s;
+                            idcache_gen[ik] = gen;
+                        }
+                        id_diag[pc.r] += w_p3 * pc.coef * idcache_val[ik];
+                    }
+                    const auto& cwl = Cw[j12 * 16 + pc.il12A * 4 + pc.il12B];
+                    if (cwl.empty()) continue;
+                    cd v_sum(0.0, 0.0);
+                    int base = (kA * nk + kB) * (lmax + 1);
+                    int base_t = (kB * nk + kA) * (lmax + 1);
+                    for (auto [l, wt] : cwl) {
+                        int idx_l = base + l;
+                        cd vl;
+                        if (lcache_gen[idx_l] == gen) {
+                            vl = lcache_val[idx_l];
+                        } else if (!check_herm && lcache_gen[base_t + l] == gen) {
+                            vl = std::conj(lcache_val[base_t + l]);
+                            lcache_val[idx_l] = vl;
+                            lcache_gen[idx_l] = gen;
+                        } else {
+                            vl = pg.eval_l_pair(l, c_lin, c_coul, fp[kA], fp[kB], fm[kB], fpc[kA], fmc[kB]);
+                            lcache_val[idx_l] = vl;
+                            lcache_gen[idx_l] = gen;
+                        }
+                        v_sum += wt * vl;
+                    }
+                    Vmat[pc.r][pc.c] += w_p3 * pc.coef * v_sum;
+                }
+            }
+        }
+    }
+
+    std::vector<std::vector<cd>> H_raw(nb, std::vector<cd>(nb, cd(0.0, 0.0)));
+    for (int r = 0; r < nb; ++r) {
+        if (check_id) res.id_wick_ratios[r] = id_diag[r].real() / res.norms[r];
+        for (int c = (check_herm ? 0 : r); c < nb; ++c) {
+            cd v = 3.0 * Vmat[r][c] / std::sqrt(res.norms[r] * res.norms[c]);
+            cd hij = ((r == c) ? cd(res.kins[r], 0.0) : cd(0.0, 0.0)) + v;
+            H_raw[r][c] = hij;
+            if (!check_herm && c > r) H_raw[c][r] = std::conj(hij);
+        }
+    }
+    if (check_herm) {
+        for (int r = 0; r < nb; ++r) {
+            res.max_herm_err = std::max(res.max_herm_err, std::abs(H_raw[r][r].imag()));
+            for (int c = r + 1; c < nb; ++c) {
+                res.max_herm_err = std::max(res.max_herm_err, std::abs(H_raw[r][c] - std::conj(H_raw[c][r])));
+            }
+        }
+    }
+    std::vector<std::vector<double>> H_re(nb, std::vector<double>(nb, 0.0));
+    for (int r = 0; r < nb; ++r) {
+        res.H[r][r] = cd(H_raw[r][r].real(), 0.0);
+        H_re[r][r] = H_raw[r][r].real();
+        for (int c = r + 1; c < nb; ++c) {
+            cd h_avg = check_herm ? 0.5 * (H_raw[r][c] + std::conj(H_raw[c][r])) : H_raw[r][c];
+            res.H[r][c] = h_avg;
+            res.H[c][r] = std::conj(h_avg);
+            H_re[r][c] = H_re[c][r] = h_avg.real();
+            res.max_imag_offdiag = std::max(res.max_imag_offdiag, std::abs(h_avg.imag()));
+        }
+    }
+    HermEigResult her = herm_eig_sorted(res.H);
+    res.evals = her.evals;
+    res.evecs = her.evecs;
+    res.max_eig_resid = her.max_resid;
+    res.evals_real_only = sym_eig_sorted(H_re).first;
+    return res;
+}
+
+std::vector<std::string> complete_basis_names(int J) {
+    if (J == 1) return {"A2p_0", "A2pp_0", "A2p_1", "A2pp_1"};
+    if (J == 2) return {"A2p_1", "A2pp_1", "A2p_2", "A2pp_2"};
+    if (J == 3) return {"A2p_0", "A2pp_0", "A2p_1", "A2pp_1", "A2p_2", "A2pp_2", "A2p_3", "A2pp_3"};
+    throw std::runtime_error("unsupported J for complete basis");
+}
+
+void write_full_basis_json(std::ostream& js, const FullBasisResult& fb, int J, int P, const std::string& indent = "    ") {
+    js << indent << "{\"J\": " << J << ", \"P\": " << P << ", \"a\": " << fb.a << ", \"b\": " << fb.b
+       << ", \"basis\": [";
+    for (size_t i = 0; i < fb.names.size(); ++i) js << "\"" << fb.names[i] << "\"" << (i + 1 < fb.names.size() ? ", " : "");
+    js << "], \"max_imag_offdiag\": " << std::scientific << fb.max_imag_offdiag
+       << ", \"max_herm_err\": " << fb.max_herm_err
+       << ", \"max_eig_resid\": " << fb.max_eig_resid
+       << ", \"max_offdiag_ov_err\": " << fb.max_offdiag_ov_err
+       << ", \"max_offdiag_kin_err\": " << fb.max_offdiag_kin_err << std::fixed << std::setprecision(8);
+    js << ", \"id_wick_ratios\": [";
+    for (size_t i = 0; i < fb.id_wick_ratios.size(); ++i) js << fb.id_wick_ratios[i] << (i + 1 < fb.id_wick_ratios.size() ? ", " : "");
+    js << "], \"evals\": [";
+    for (size_t i = 0; i < fb.evals.size(); ++i) js << fb.evals[i] << (i + 1 < fb.evals.size() ? ", " : "");
+    js << "], \"evals_real_only\": [";
+    for (size_t i = 0; i < fb.evals_real_only.size(); ++i) js << fb.evals_real_only[i] << (i + 1 < fb.evals_real_only.size() ? ", " : "");
+    js << "], \"gs_weights\": [";
+    for (size_t i = 0; i < fb.evecs.size(); ++i) js << std::norm(fb.evecs[i][0]) << (i + 1 < fb.evecs.size() ? ", " : "");
+    js << "], \"ex1_weights\": [";
+    for (size_t i = 0; i < fb.evecs.size(); ++i) js << std::norm(fb.evecs[i][1]) << (i + 1 < fb.evecs.size() ? ", " : "");
+    js << "], \"H_re\": [";
+    for (size_t r = 0; r < fb.H.size(); ++r) {
+        js << "[";
+        for (size_t c = 0; c < fb.H[r].size(); ++c) js << fb.H[r][c].real() << (c + 1 < fb.H[r].size() ? ", " : "");
+        js << "]" << (r + 1 < fb.H.size() ? ", " : "");
+    }
+    js << "], \"H_im\": [";
+    for (size_t r = 0; r < fb.H.size(); ++r) {
+        js << "[";
+        for (size_t c = 0; c < fb.H[r].size(); ++c) js << fb.H[r][c].imag() << (c + 1 < fb.H[r].size() ? ", " : "");
+        js << "]" << (r + 1 < fb.H.size() ? ", " : "");
+    }
+    js << "]}";
+}
+
+void run_full_basis_section(std::ostream& js, bool trailing_comma) {
+    Solver3gConfig c_fm;
+    c_fm.jmax = 22; c_fm.Nu = 32; c_fm.Nv = 34; c_fm.Nvb = 80; c_fm.Nx = 28; c_fm.Np_spline = 120; c_fm.split_linear = true;
+    // Verified variational minima from 3x3 basin searches (1+-/1--/2+-/2-- interior; 3+-/3-- corner-checked via opt3 mode)
+    std::vector<std::tuple<int, int, double, double>> fm_specs = {
+        {1, +1, 0.30, 1.80},
+        {1, -1, 0.30, 1.75},
+        {2, +1, 0.45, 2.05},
+        {2, -1, 0.45, 2.05},
+        {3, +1, 0.35, 1.90},
+        {3, -1, 0.35, 1.90},
+    };
+    std::vector<std::pair<double, double>> opt_ab(fm_specs.size());
+    js << "  \"full_basis_mixing\": [\n";
+    for (size_t i = 0; i < fm_specs.size(); ++i) {
+        auto [J, P, ba, bb] = fm_specs[i];
+        auto names = complete_basis_names(J);
+        opt_ab[i] = {ba, bb};
+        auto fb = eval_full_basis_3g(names, J, P, ba, bb, c_fm, true, true, true);
+        std::cerr << "[FULLMIX] J=" << J << " P=" << (P > 0 ? "+" : "-")
+                  << " opt=(" << ba << "," << bb << ") dim=" << names.size()
+                  << " imag=" << fb.max_imag_offdiag << " herm_err=" << fb.max_herm_err
+                  << " eig_res=" << fb.max_eig_resid << " ov_off=" << fb.max_offdiag_ov_err
+                  << " E0=" << fb.evals[0] << " E1=" << fb.evals[1] << " E2=" << fb.evals[2]
+                  << " (re_only E0=" << fb.evals_real_only[0] << ")\n";
+        if (J == 1) {
+            std::cerr << "  H(A2''0,A2''1)=" << fb.H[1][3] << " H(A2'0,A2'1)=" << fb.H[0][2]
+                      << " H(A2'0,A2''1)=" << fb.H[0][3] << " H(A2''0,A2'1)=" << fb.H[1][2]
+                      << " H(A2'1,A2''1)=" << fb.H[2][3] << "\n";
+        }
+        write_full_basis_json(js, fb, J, P);
+        js << (i + 1 < fm_specs.size() ? ",\n" : "\n");
+    }
+    js << "  ],\n";
+
+    // Full-basis jmax convergence sweep across J=1 (12, 20, 26, 32) and J=2,3 (12, 26; plus jmax=22 above)
+    js << "  \"fullmix_jmax_sweep\": [\n";
+    std::vector<int> fjs1 = {12, 20, 26, 32};
+    for (size_t i = 0; i < fjs1.size(); ++i) {
+        Solver3gConfig cfj = c_fm;
+        cfj.jmax = fjs1[i];
+        auto f1p = eval_full_basis_3g(complete_basis_names(1), 1, +1, opt_ab[0].first, opt_ab[0].second, cfj, true, false, false);
+        auto f1m = eval_full_basis_3g(complete_basis_names(1), 1, -1, opt_ab[1].first, opt_ab[1].second, cfj, true, false, false);
+        std::cerr << "[FM1 jmax=" << fjs1[i] << "] 1+- E0=" << f1p.evals[0] << " E1=" << f1p.evals[1]
+                  << " | 1-- E0=" << f1m.evals[0] << " E1=" << f1m.evals[1] << "\n";
+        js << "    {\"group\": \"J1\", \"jmax\": " << fjs1[i]
+           << ", \"E0_1pm\": " << f1p.evals[0] << ", \"E1_1pm\": " << f1p.evals[1]
+           << ", \"E0_1mm\": " << f1m.evals[0] << ", \"E1_1mm\": " << f1m.evals[1]
+           << ", \"id_min_1pm\": " << *std::min_element(f1p.id_wick_ratios.begin(), f1p.id_wick_ratios.end())
+           << ", \"id_min_1mm\": " << *std::min_element(f1m.id_wick_ratios.begin(), f1m.id_wick_ratios.end()) << "},\n";
+    }
+    std::vector<int> fjs23 = {12, 26};
+    for (size_t i = 0; i < fjs23.size(); ++i) {
+        Solver3gConfig cfj = c_fm;
+        cfj.jmax = fjs23[i];
+        auto f2p = eval_full_basis_3g(complete_basis_names(2), 2, +1, opt_ab[2].first, opt_ab[2].second, cfj, true, false, false);
+        auto f2m = eval_full_basis_3g(complete_basis_names(2), 2, -1, opt_ab[3].first, opt_ab[3].second, cfj, true, false, false);
+        auto f3p = eval_full_basis_3g(complete_basis_names(3), 3, +1, opt_ab[4].first, opt_ab[4].second, cfj, true, false, false);
+        auto f3m = eval_full_basis_3g(complete_basis_names(3), 3, -1, opt_ab[5].first, opt_ab[5].second, cfj, true, false, false);
+        std::cerr << "[FM23 jmax=" << fjs23[i] << "] 2+-=" << f2p.evals[0] << " 2--=" << f2m.evals[0]
+                  << " 3+-=" << f3p.evals[0] << " 3--=" << f3m.evals[0] << "\n";
+        js << "    {\"group\": \"J23\", \"jmax\": " << fjs23[i]
+           << ", \"E0_2pm\": " << f2p.evals[0] << ", \"E0_2mm\": " << f2m.evals[0]
+           << ", \"E0_3pm\": " << f3p.evals[0] << ", \"E0_3mm\": " << f3m.evals[0]
+           << ", \"id_min_2pm\": " << *std::min_element(f2p.id_wick_ratios.begin(), f2p.id_wick_ratios.end())
+           << ", \"id_min_2mm\": " << *std::min_element(f2m.id_wick_ratios.begin(), f2m.id_wick_ratios.end())
+           << ", \"id_min_3pm\": " << *std::min_element(f3p.id_wick_ratios.begin(), f3p.id_wick_ratios.end())
+           << ", \"id_min_3mm\": " << *std::min_element(f3m.id_wick_ratios.begin(), f3m.id_wick_ratios.end()) << "}"
+           << (i + 1 < fjs23.size() ? ",\n" : "\n");
+    }
+    js << "  ],\n";
+
+    // Individually-optimized unequal-(a,b) sensitivity check for J=1 (4x4 generalized complex Hermitian H v = E S v)
+    js << "  \"unequal_ab_J1\": [\n";
+    std::vector<std::tuple<int, std::vector<std::pair<double, double>>>> uab_specs = {
+        {+1, {{0.35, 1.80}, {0.45, 1.95}, {0.60, 2.40}, {0.375, 1.90}}},
+        {-1, {{0.35, 1.80}, {0.35, 1.90}, {0.60, 2.40}, {0.45, 1.90}}},
+    };
+    auto u_names = complete_basis_names(1);
+    for (size_t si = 0; si < uab_specs.size(); ++si) {
+        auto [P, abs] = uab_specs[si];
+        std::vector<std::vector<Term3g>> basis(4);
+        for (int r = 0; r < 4; ++r) basis[r] = build_3g_state(u_names[r], 1, P);
+        std::vector<std::vector<double>> S(4, std::vector<double>(4, 0.0));
+        std::vector<std::vector<cd>> H(4, std::vector<cd>(4, cd(0.0, 0.0)));
+        for (int r = 0; r < 4; ++r) {
+            for (int c = r; c < 4; ++c) {
+                auto [ov, kin] = norm_and_kin_3g(basis[r], abs[r].first, abs[r].second,
+                                                 basis[c], abs[c].first, abs[c].second, 48);
+                cd pot = pot_or_id_3g_c(basis[r], abs[r].first, abs[r].second,
+                                        basis[c], abs[c].first, abs[c].second, 1, c_fm, false);
+                S[r][c] = S[c][r] = ov;
+                cd hij = cd(kin, 0.0) + pot;
+                H[r][c] = hij;
+                if (c > r) H[c][r] = std::conj(hij);
+            }
+        }
+        auto ev = gen_herm_eigvals(H, S);
+        std::cerr << "[UNEQUAL_AB J=1 P=" << (P > 0 ? "+" : "-") << "] E0=" << ev[0] << " E1=" << ev[1]
+                  << " E2=" << ev[2] << " E3=" << ev[3] << "\n";
+        js << "    {\"J\": 1, \"P\": " << P << ", \"ab\": [";
+        for (int r = 0; r < 4; ++r) js << "[" << abs[r].first << ", " << abs[r].second << "]" << (r < 3 ? ", " : "");
+        js << "], \"evals\": [";
+        for (int r = 0; r < 4; ++r) js << ev[r] << (r < 3 ? ", " : "");
+        js << "], \"S\": [";
+        for (int r = 0; r < 4; ++r) {
+            js << "[";
+            for (int c = 0; c < 4; ++c) js << S[r][c] << (c < 3 ? ", " : "");
+            js << "]" << (r < 3 ? ", " : "");
+        }
+        js << "], \"H_re\": [";
+        for (int r = 0; r < 4; ++r) {
+            js << "[";
+            for (int c = 0; c < 4; ++c) js << H[r][c].real() << (c < 3 ? ", " : "");
+            js << "]" << (r < 3 ? ", " : "");
+        }
+        js << "], \"H_im\": [";
+        for (int r = 0; r < 4; ++r) {
+            js << "[";
+            for (int c = 0; c < 4; ++c) js << H[r][c].imag() << (c < 3 ? ", " : "");
+            js << "]" << (r < 3 ? ", " : "");
+        }
+        js << "]}" << (si + 1 < uab_specs.size() ? ",\n" : "\n");
+    }
+    js << "  ]" << (trailing_comma ? ",\n" : "\n");
 }
 
 // ---------- Fast single-state 3g energy helper ----------
@@ -1219,7 +2055,25 @@ int main(int argc, char** argv) {
             max_q_err = std::max(max_q_err, std::abs(res) / scale);
         }
     }
-    std::cerr << "[init] max_wigner_d_orth_err=" << max_wd_err << " max_Q_rec_err=" << max_q_err << "\n";
+    // Quick unit test of complex Hermitian Jacobi eigensolver
+    {
+        std::vector<std::vector<cd>> Ht = {
+            {cd(3.0, 0.0), cd(1.0, -2.0), cd(0.5, 0.7)},
+            {cd(1.0, 2.0), cd(2.0, 0.0), cd(-0.4, 1.1)},
+            {cd(0.5, -0.7), cd(-0.4, -1.1), cd(4.0, 0.0)},
+        };
+        auto ht = herm_eig_sorted(Ht);
+        double tr = ht.evals[0] + ht.evals[1] + ht.evals[2];
+        double frob = 0.0;
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) frob += std::norm(Ht[r][c]);
+        double efrob = ht.evals[0]*ht.evals[0] + ht.evals[1]*ht.evals[1] + ht.evals[2]*ht.evals[2];
+        if (ht.max_resid > 1e-12 || std::abs(tr - 9.0) > 1e-12 || std::abs(efrob - frob) > 1e-12) {
+            std::cerr << "FATAL: herm_eig_sorted check failed! resid=" << ht.max_resid << "\n";
+            return 1;
+        }
+        std::cerr << "[init] max_wigner_d_orth_err=" << max_wd_err << " max_Q_rec_err=" << max_q_err
+                  << " herm_eig_resid=" << ht.max_resid << "\n";
+    }
     if (max_wd_err > 1e-12 || max_q_err > 1e-12) {
         std::cerr << "FATAL: special function check failed!\n";
         return 1;
@@ -1318,6 +2172,31 @@ int main(int argc, char** argv) {
        << "    \"splus_uv_6g\": " << e_splus_uv_lo << ", \"splus_uv_10g\": " << e_splus_uv
        << ", \"three_e_hp_pure_linear\": " << 3.0 * e_hp_0
        << ", \"three_e_hp_herbst_crit\": " << 3.0 * e_hp_crit << "\n  },\n";
+
+    if (mode == "opt3") {
+        Solver3gConfig cs;
+        cs.jmax = 8; cs.Nu = 16; cs.Nv = 16; cs.Nvb = 40; cs.Nx = 14; cs.Np_spline = 50; cs.split_linear = true;
+        auto names3 = complete_basis_names(3);
+        for (int P : {+1, -1}) {
+            double bestE = 1e99, ba = 0.0, bb = 0.0;
+            for (double b : {1.75, 1.90, 2.05}) {
+                for (double a : {0.20, 0.275, 0.35}) {
+                    auto r = eval_full_basis_3g(names3, 3, P, a, b, cs, false, false, false);
+                    std::cerr << "[OPT3 P=" << (P > 0 ? "+" : "-") << "] (" << a << "," << b << ") E0=" << r.evals[0] << "\n";
+                    if (r.evals[0] < bestE) { bestE = r.evals[0]; ba = a; bb = b; }
+                }
+            }
+            std::cerr << "[OPT3 BEST P=" << (P > 0 ? "+" : "-") << "] opt=(" << ba << "," << bb << ") E0=" << bestE << "\n";
+        }
+        return 0;
+    }
+
+    if (mode == "fullmix") {
+        run_full_basis_section(js, false);
+        js << "}\n";
+        std::cout << js.str();
+        return 0;
+    }
 
     if (mode == "quick") {
         // Quick sanity check on 3g at (0.35, 1.80) with small jmax!
@@ -1491,17 +2370,18 @@ int main(int argc, char** argv) {
         auto [ov2, k2] = norm_and_kin_3g(s2, aopt, bopt, s2, aopt, bopt, 48);
         double v11 = pot_or_id_3g(s1, aopt, bopt, s1, aopt, bopt, J, c_om, false) / ov1;
         double id2 = pot_or_id_3g(s2, aopt, bopt, s2, aopt, bopt, J, c_om, true) / ov2;
-        double v12 = pot_or_id_3g(s1, aopt, bopt, s2, aopt, bopt, J, c_om, false) / std::sqrt(ov1 * ov2);
+        cd v12 = pot_or_id_3g_c(s1, aopt, bopt, s2, aopt, bopt, J, c_om, false) / std::sqrt(ov1 * ov2);
         double h11 = k1 / ov1 + v11, h22 = ropt.energy;
-        auto ev = gen_sym_eigvals({{h11, v12}, {v12, h22}}, {{1.0, 0.0}, {0.0, 1.0}});
+        auto hev = herm_eig_sorted({{cd(h11, 0.0), v12}, {std::conj(v12), cd(h22, 0.0)}});
         std::cerr << "[OMITTED A2pp_1] J=" << J << " P=" << (P > 0 ? "+" : "-")
                   << " opt=(" << aopt << "," << bopt << ") E_A2pp=" << ropt.energy
                   << " id=" << id2 << " (A2p@same=" << h11 << " V12=" << v12
-                  << " coupled=[" << ev[0] << "," << ev[1] << "])\n";
+                  << " coupled=[" << hev.evals[0] << "," << hev.evals[1] << "])\n";
         js << "    {\"J\": " << J << ", \"P\": " << P << ", \"a_opt\": " << aopt << ", \"b_opt\": " << bopt
            << ", \"T\": " << ropt.kin << ", \"V\": " << ropt.pot << ", \"E_A2pp\": " << ropt.energy
            << ", \"id_wick_ratio\": " << id2 << ", \"E_A2p_at_same\": " << h11
-           << ", \"H12\": " << v12 << ", \"E_coupled_1\": " << ev[0] << ", \"E_coupled_2\": " << ev[1] << "}"
+           << ", \"H12\": " << v12.real() << ", \"H12_im\": " << v12.imag() << ", \"H12_abs\": " << std::abs(v12)
+           << ", \"E_coupled_1\": " << hev.evals[0] << ", \"E_coupled_2\": " << hev.evals[1] << "}"
            << (i + 1 < om_specs.size() ? "," : "") << "\n";
     }
     js << "  ],\n";
@@ -1524,8 +2404,12 @@ int main(int argc, char** argv) {
         auto ev = gen_sym_eigvals(H, S);
         std::cerr << "[DGA A2p_0 1+-] E1=" << ev[0] << " E2=" << ev[1] << "\n";
         js << "  \"dga_A2p_0_1pm\": {\"E1\": " << ev[0] << ", \"E2\": " << ev[1]
-           << ", \"bases\": [[0.22, 1.55], [0.55, 2.05]]}\n";
+           << ", \"bases\": [[0.22, 1.55], [0.55, 2.05]]},\n";
     }
+
+    // 8. FULL COMPLETE TABLE VI BASIS DIAGONALIZATION (ALL 6 J^PC SECTORS: J=1 4x4, J=2 4x4, J=3 8x8)
+    //    with EXACT complex Hermitian Eq. (143) phase!
+    run_full_basis_section(js, false);
     js << "}\n";
     std::cout << js.str();
     return 0;

@@ -255,16 +255,30 @@ def main():
     # Check stability of all C=-1 states below 0++ + 1+- threshold (9.470)
     below_thresh_su3 = {k: bool(float(at20[k][0].mid()) < th_su3["0++ + 1+-"][0]) for k in ("1+-", "3+-", "1+-ex1", "2--", "1--", "2+-", "4+-")}
 
-    # GEVP two-state detectability bound for near-degenerate partner at E2 = E1 + dE
-    # Suppose normalized operator O has |c1|^2 = 1 - eps, |c2|^2 = eps, C(t) = (1-eps)e^{-E1 t} + eps e^{-E2 t}.
-    # Compare single-state plateau deviation Delta m_eff(t) = m_eff(t) - E1 with statistical noise sigma_m(t):
-    # Wait: in a 2-operator GEVP with orthogonal subspaces (e.g., A2' vs A2''), lambda_2(t,t0) = e^{-E2(t-t0)} directly
-    # UNLESS the operator subspace lacks overlap with state 2 (overlap matrix condition number)!
-    # Compute exact effective-mass shift for single-operator correlator C(t) at dE = 0.02485 * 6.065 = 0.1507 sqrt(sigma)
-    # and the exact GEVP SNR requirement sigma_C / C(0) < eps * e^{-E2 t} / SNR!
+    # Exact GEVP two-state detectability bound for near-degenerate partner at E2 = E1 + dE
+    t3 = json.load(open("data/results_t3.json"))
+    fm_r = t3["full_basis_hermitian"]["ratios"]
+    tensions_fullmix = {
+        "fullmix_1--_vs_AT2020_sigma": round((ratio_with_err(at20["1--"], at20["1+-"])[0] - fm_r["1--/1+-"]) / ratio_with_err(at20["1--"], at20["1+-"])[1], 2),
+        "fullmix_1--_vs_SUinf_sigma": round((ratio_with_err(at_inf["1--"], at_inf["1+-"])[0] - fm_r["1--/1+-"]) / ratio_with_err(at_inf["1--"], at_inf["1+-"])[1], 2),
+        "fullmix_1+-ex1_vs_AT2020_sigma": round((r_ex_su3 - fm_r["1+-ex1/1+-"]) / e_ex_su3, 2),
+        "fullmix_1+-ex1_vs_SUinf_sigma": round((r_ex_inf - fm_r["1+-ex1/1+-"]) / e_ex_inf, 2),
+        "fullmix_2+-_vs_AT2020_sigma": round((ratio_with_err(at20["2+-"], at20["1+-"])[0] - fm_r["2+-/1+-"]) / ratio_with_err(at20["2+-"], at20["1+-"])[1], 2),
+        "fullmix_2--_vs_AT2020_sigma": round((ratio_with_err(at20["2--"], at20["1+-"])[0] - fm_r["2--/1+-"]) / ratio_with_err(at20["2--"], at20["1+-"])[1], 2),
+        "fullmix_3+-_vs_AT2020_sigma": round((ratio_with_err(at20["3+-"], at20["1+-"])[0] - fm_r["3+-/1+-"]) / ratio_with_err(at20["3+-"], at20["1+-"])[1], 2),
+        "fullmix_3--_vs_AT2020_LB_sigma": round((ratio_with_err(at20["3--_LB"], at20["1+-"])[0] - fm_r["3--/1+-"]) / ratio_with_err(at20["3--_LB"], at20["1+-"])[1], 2),
+        "fullmix_1+-_over_0++_SGA_vs_AT2020_sigma": round((fm_r["1+-/0++_SGA"] - ratio_with_err(at20["1+-"], at20["0++"])[0]) / ratio_with_err(at20["1+-"], at20["0++"])[1], 2),
+        "fullmix_1+-_over_0++_conv8_vs_AT2020_sigma": round((fm_r["1+-/0++_conv8"] - ratio_with_err(at20["1+-"], at20["0++"])[0]) / ratio_with_err(at20["1+-"], at20["0++"])[1], 2),
+        "fullmix_sigma_fit_GeV2": round((6.065 / next(s["E0"] for s in t3["full_basis_hermitian"]["sectors"] if s["sector"] == "1+-")) ** 2 * 0.485**2, 5),
+    }
+
+    # Evaluate GEVP detectability for the FULL-BASIS mixed 1+-* splitting (9.08% of 6.065 = 0.5507 sqrt(sigma))
+    # AND keep the unmixed CM25 2.485% (0.1507 sqrt(sigma)) comparison!
     E1 = 6.065
     dE_cm = (cm25["A2pp_0_1+-"] / cm25["A2p_0_1+-"] - 1.0) * E1  # 0.15072 sqrt(sigma)
+    dE_fm = (fm_r["1+-ex1/1+-"] - 1.0) * E1
     E2 = E1 + dE_cm
+    E2_fm = E1 + dE_fm
     # Evaluate on AT2020 finest lattice a*sqrt(sigma) ~ 0.10 (beta=6.50: a*E_1+- ~ 0.606, t/a = 1..5 -> t*sqrt(sigma) = 0.1..0.5)
     t_vals = [0.1, 0.2, 0.3, 0.4, 0.5, 1.0]
     eps_vals = [0.01, 0.05, 0.1, 0.25, 0.5]
@@ -282,6 +296,7 @@ def main():
             # In a 2-operator GEVP, the second eigenvalue has signal eps * e^{-E2 t}, so 3-sigma detection requires noise_0 < eps * e^{-E2 t}/3!
         row["gevp_max_noise_t0.3_3sigma"] = round(eps * math.exp(-E2 * 0.3) / 3.0, 5)
         row["gevp_max_noise_t0.5_3sigma"] = round(eps * math.exp(-E2 * 0.5) / 3.0, 5)
+        row["gevp_fullmix_max_noise_t0.3_3sigma"] = round(eps * math.exp(-E2_fm * 0.3) / 3.0, 5)
         gevp_table.append(row)
 
     # Exact Boulanger et al. (2008) spin-averaged linear mass formula M(Ng; P) = beta*Ng - gamma*P
@@ -306,6 +321,7 @@ def main():
         "ratios_AT2020_SU3": summarize_ratios(at20),
         "ratios_AT2021_SUinf": summarize_ratios(at_inf),
         "tensions": tensions,
+        "tensions_fullmix_hermitian": tensions_fullmix,
         "parity_splittings": parity_splittings,
         "large_N_fits": large_n_fits,
         "eq176_constant_shift_check": eq176_check,
@@ -316,6 +332,8 @@ def main():
             "E1_sqrt_sigma": E1,
             "dE_cm_sqrt_sigma": round(dE_cm, 5),
             "E2_sqrt_sigma": round(E2, 5),
+            "dE_fullmix_sqrt_sigma": round(dE_fm, 5),
+            "E2_fullmix_sqrt_sigma": round(E2_fm, 5),
             "table": gevp_table,
         },
     }
@@ -329,6 +347,7 @@ def main():
     print(f"  AT2020 1+-/0++ = {out['ratios_AT2020_SU3']['1+-/0++']['val']}({out['ratios_AT2020_SU3']['1+-/0++']['err']}), 2503.15146 ~ 2.44-2.58")
     print(f"  CM25 sigma_fit = {tensions['CM25_sigma_fit_GeV2']} GeV^2 (paper prints 0.086)")
     print(f"  Eq.176 2g 0++ w/ 1*C={eq176_check['M_0pp_2g_SGA_with_1C']} GeV, w/ (9/4)*C={eq176_check['M_0pp_2g_SGA_with_9over4C']} GeV")
+    print(f"  FULLMIX tensions: 1--={tensions_fullmix['fullmix_1--_vs_AT2020_sigma']} sigma (SU3) / {tensions_fullmix['fullmix_1--_vs_SUinf_sigma']} (SUinf), 1+-*={tensions_fullmix['fullmix_1+-ex1_vs_AT2020_sigma']} (SU3) / {tensions_fullmix['fullmix_1+-ex1_vs_SUinf_sigma']} (SUinf), 2+-={tensions_fullmix['fullmix_2+-_vs_AT2020_sigma']}, 3--_LB={tensions_fullmix['fullmix_3--_vs_AT2020_LB_sigma']}")
 
 
 if __name__ == "__main__":
