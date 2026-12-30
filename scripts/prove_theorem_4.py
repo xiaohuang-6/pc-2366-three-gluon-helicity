@@ -256,20 +256,73 @@ def main():
     below_thresh_su3 = {k: bool(float(at20[k][0].mid()) < th_su3["0++ + 1+-"][0]) for k in ("1+-", "3+-", "1+-ex1", "2--", "1--", "2+-", "4+-")}
 
     # Exact GEVP two-state detectability bound for near-degenerate partner at E2 = E1 + dE
+    # AND requalified lattice-only vs combined (lattice + stated model-side) comparisons!
     t3 = json.load(open("data/results_t3.json"))
     fm_r = t3["full_basis_hermitian"]["ratios"]
+    m_unc = t3["full_basis_hermitian"]["model_uncertainty_budget"]["ratio_model_err_uncorrelated"]
+
+    def cmp_ratio(model_val, model_err, lat_pair, sign=1):
+        lat_val, lat_err = lat_pair
+        diff = sign * (lat_val - model_val)
+        z_lat_only = diff / lat_err
+        z_combined = diff / math.hypot(lat_err, model_err)
+        return {
+            "model_val": round(model_val, 5),
+            "model_err_stated": round(model_err, 5),
+            "lattice_val": round(lat_val, 5),
+            "lattice_err": round(lat_err, 5),
+            "diff": round(diff, 5),
+            "z_lattice_error_only_NOT_hypothesis_test": round(z_lat_only, 2),
+            "z_with_stated_model_uncertainty": round(z_combined, 2),
+            "note": "Model estimate is non-bound variational approximation at finite jmax within symmetric-Psi two-body funnel model.",
+        }
+
+    r_1mm_su3 = ratio_with_err(at20["1--"], at20["1+-"])
+    r_1mm_inf = ratio_with_err(at_inf["1--"], at_inf["1+-"])
+    r_2pm_su3 = ratio_with_err(at20["2+-"], at20["1+-"])
+    r_2mm_su3 = ratio_with_err(at20["2--"], at20["1+-"])
+    r_3pm_su3 = ratio_with_err(at20["3+-"], at20["1+-"])
+    r_3mm_su3 = ratio_with_err(at20["3--_LB"], at20["1+-"])
+    r_10_su3 = ratio_with_err(at20["1+-"], at20["0++"])
+    r_10_inf = ratio_with_err(at_inf["1+-"], at_inf["0++"])
+
+    qualified_comparisons = {
+        "1+-ex1/1+-_vs_AT2020_SU3": cmp_ratio(fm_r["1+-ex1/1+-"], m_unc["1+-ex1/1+-"], (r_ex_su3, e_ex_su3), +1),
+        "1+-ex1/1+-_vs_AT2021_SUinf": cmp_ratio(fm_r["1+-ex1/1+-"], m_unc["1+-ex1/1+-"], (r_ex_inf, e_ex_inf), +1),
+        "1--/1+-_vs_AT2020_SU3": cmp_ratio(fm_r["1--/1+-"], m_unc["1--/1+-"], r_1mm_su3, +1),
+        "1--/1+-_vs_AT2021_SUinf": cmp_ratio(fm_r["1--/1+-"], m_unc["1--/1+-"], r_1mm_inf, +1),
+        "2+-/1+-_vs_AT2020_SU3": cmp_ratio(fm_r["2+-/1+-"], m_unc["2+-/1+-"], r_2pm_su3, +1),
+        "2--/1+-_vs_AT2020_SU3": cmp_ratio(fm_r["2--/1+-"], m_unc["2--/1+-"], r_2mm_su3, +1),
+        "3+-/1+-_vs_AT2020_SU3": cmp_ratio(fm_r["3+-/1+-"], m_unc["3+-/1+-"], r_3pm_su3, +1),
+        "3--/1+-_vs_AT2020_LB": cmp_ratio(fm_r["3--/1+-"], m_unc["3--/1+-"], r_3mm_su3, +1),
+        "1+-/0++_SGA_vs_AT2020_SU3": cmp_ratio(fm_r["1+-/0++_SGA"], m_unc["1+-/0++_SGA"], r_10_su3, -1),
+        "1+-/0++_conv8_vs_AT2020_SU3": cmp_ratio(fm_r["1+-/0++_conv8"], m_unc["1+-/0++_conv8"], r_10_su3, -1),
+        "1+-/0++_conv8_vs_AT2021_SUinf": cmp_ratio(fm_r["1+-/0++_conv8"], m_unc["1+-/0++_conv8"], r_10_inf, -1),
+    }
+
     tensions_fullmix = {
-        "fullmix_1--_vs_AT2020_sigma": round((ratio_with_err(at20["1--"], at20["1+-"])[0] - fm_r["1--/1+-"]) / ratio_with_err(at20["1--"], at20["1+-"])[1], 2),
-        "fullmix_1--_vs_SUinf_sigma": round((ratio_with_err(at_inf["1--"], at_inf["1+-"])[0] - fm_r["1--/1+-"]) / ratio_with_err(at_inf["1--"], at_inf["1+-"])[1], 2),
-        "fullmix_1+-ex1_vs_AT2020_sigma": round((r_ex_su3 - fm_r["1+-ex1/1+-"]) / e_ex_su3, 2),
-        "fullmix_1+-ex1_vs_SUinf_sigma": round((r_ex_inf - fm_r["1+-ex1/1+-"]) / e_ex_inf, 2),
-        "fullmix_2+-_vs_AT2020_sigma": round((ratio_with_err(at20["2+-"], at20["1+-"])[0] - fm_r["2+-/1+-"]) / ratio_with_err(at20["2+-"], at20["1+-"])[1], 2),
-        "fullmix_2--_vs_AT2020_sigma": round((ratio_with_err(at20["2--"], at20["1+-"])[0] - fm_r["2--/1+-"]) / ratio_with_err(at20["2--"], at20["1+-"])[1], 2),
-        "fullmix_3+-_vs_AT2020_sigma": round((ratio_with_err(at20["3+-"], at20["1+-"])[0] - fm_r["3+-/1+-"]) / ratio_with_err(at20["3+-"], at20["1+-"])[1], 2),
-        "fullmix_3--_vs_AT2020_LB_sigma": round((ratio_with_err(at20["3--_LB"], at20["1+-"])[0] - fm_r["3--/1+-"]) / ratio_with_err(at20["3--_LB"], at20["1+-"])[1], 2),
-        "fullmix_1+-_over_0++_SGA_vs_AT2020_sigma": round((fm_r["1+-/0++_SGA"] - ratio_with_err(at20["1+-"], at20["0++"])[0]) / ratio_with_err(at20["1+-"], at20["0++"])[1], 2),
-        "fullmix_1+-_over_0++_conv8_vs_AT2020_sigma": round((fm_r["1+-/0++_conv8"] - ratio_with_err(at20["1+-"], at20["0++"])[0]) / ratio_with_err(at20["1+-"], at20["0++"])[1], 2),
+        "fullmix_1--_vs_AT2020_lattice_only_sigma": qualified_comparisons["1--/1+-_vs_AT2020_SU3"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_1--_vs_AT2020_qualified_sigma": qualified_comparisons["1--/1+-_vs_AT2020_SU3"]["z_with_stated_model_uncertainty"],
+        "fullmix_1--_vs_SUinf_lattice_only_sigma": qualified_comparisons["1--/1+-_vs_AT2021_SUinf"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_1--_vs_SUinf_qualified_sigma": qualified_comparisons["1--/1+-_vs_AT2021_SUinf"]["z_with_stated_model_uncertainty"],
+        "fullmix_1+-ex1_vs_AT2020_lattice_only_sigma": qualified_comparisons["1+-ex1/1+-_vs_AT2020_SU3"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_1+-ex1_vs_AT2020_qualified_sigma": qualified_comparisons["1+-ex1/1+-_vs_AT2020_SU3"]["z_with_stated_model_uncertainty"],
+        "fullmix_1+-ex1_vs_SUinf_lattice_only_sigma": qualified_comparisons["1+-ex1/1+-_vs_AT2021_SUinf"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_1+-ex1_vs_SUinf_qualified_sigma": qualified_comparisons["1+-ex1/1+-_vs_AT2021_SUinf"]["z_with_stated_model_uncertainty"],
+        "fullmix_2+-_vs_AT2020_lattice_only_sigma": qualified_comparisons["2+-/1+-_vs_AT2020_SU3"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_2+-_vs_AT2020_qualified_sigma": qualified_comparisons["2+-/1+-_vs_AT2020_SU3"]["z_with_stated_model_uncertainty"],
+        "fullmix_2--_vs_AT2020_lattice_only_sigma": qualified_comparisons["2--/1+-_vs_AT2020_SU3"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_2--_vs_AT2020_qualified_sigma": qualified_comparisons["2--/1+-_vs_AT2020_SU3"]["z_with_stated_model_uncertainty"],
+        "fullmix_3+-_vs_AT2020_lattice_only_sigma": qualified_comparisons["3+-/1+-_vs_AT2020_SU3"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_3+-_vs_AT2020_qualified_sigma": qualified_comparisons["3+-/1+-_vs_AT2020_SU3"]["z_with_stated_model_uncertainty"],
+        "fullmix_3--_vs_AT2020_LB_lattice_only_sigma": qualified_comparisons["3--/1+-_vs_AT2020_LB"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_3--_vs_AT2020_LB_qualified_sigma": qualified_comparisons["3--/1+-_vs_AT2020_LB"]["z_with_stated_model_uncertainty"],
+        "fullmix_1+-_over_0++_SGA_vs_AT2020_lattice_only_sigma": qualified_comparisons["1+-/0++_SGA_vs_AT2020_SU3"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_1+-_over_0++_SGA_vs_AT2020_qualified_sigma": qualified_comparisons["1+-/0++_SGA_vs_AT2020_SU3"]["z_with_stated_model_uncertainty"],
+        "fullmix_1+-_over_0++_conv8_vs_AT2020_lattice_only_sigma": qualified_comparisons["1+-/0++_conv8_vs_AT2020_SU3"]["z_lattice_error_only_NOT_hypothesis_test"],
+        "fullmix_1+-_over_0++_conv8_vs_AT2020_qualified_sigma": qualified_comparisons["1+-/0++_conv8_vs_AT2020_SU3"]["z_with_stated_model_uncertainty"],
         "fullmix_sigma_fit_GeV2": round((6.065 / next(s["E0"] for s in t3["full_basis_hermitian"]["sectors"] if s["sector"] == "1+-")) ** 2 * 0.485**2, 5),
+        "caveat": "Lattice-only sigmas divide residuals by lattice error alone and are NOT hypothesis-test significances for a non-bound variational model. Qualified sigmas add the stated finite-jmax / 1G-3G radial / quadrature / (a,b) model-side uncertainty in quadrature, excluding non-symmetric-Psi states and continuum YM dynamics.",
     }
 
     # Evaluate GEVP detectability for the FULL-BASIS mixed 1+-* splitting (9.08% of 6.065 = 0.5507 sqrt(sigma))
@@ -320,8 +373,10 @@ def main():
         "ratios_C06": summarize_ratios(c06),
         "ratios_AT2020_SU3": summarize_ratios(at20),
         "ratios_AT2021_SUinf": summarize_ratios(at_inf),
-        "tensions": tensions,
+        "tensions_lattice_only_unmixed": tensions,
         "tensions_fullmix_hermitian": tensions_fullmix,
+        "qualified_comparisons": qualified_comparisons,
+        "model_uncertainty_caveat": tensions_fullmix["caveat"],
         "parity_splittings": parity_splittings,
         "large_N_fits": large_n_fits,
         "eq176_constant_shift_check": eq176_check,
@@ -347,7 +402,9 @@ def main():
     print(f"  AT2020 1+-/0++ = {out['ratios_AT2020_SU3']['1+-/0++']['val']}({out['ratios_AT2020_SU3']['1+-/0++']['err']}), 2503.15146 ~ 2.44-2.58")
     print(f"  CM25 sigma_fit = {tensions['CM25_sigma_fit_GeV2']} GeV^2 (paper prints 0.086)")
     print(f"  Eq.176 2g 0++ w/ 1*C={eq176_check['M_0pp_2g_SGA_with_1C']} GeV, w/ (9/4)*C={eq176_check['M_0pp_2g_SGA_with_9over4C']} GeV")
-    print(f"  FULLMIX tensions: 1--={tensions_fullmix['fullmix_1--_vs_AT2020_sigma']} sigma (SU3) / {tensions_fullmix['fullmix_1--_vs_SUinf_sigma']} (SUinf), 1+-*={tensions_fullmix['fullmix_1+-ex1_vs_AT2020_sigma']} (SU3) / {tensions_fullmix['fullmix_1+-ex1_vs_SUinf_sigma']} (SUinf), 2+-={tensions_fullmix['fullmix_2+-_vs_AT2020_sigma']}, 3--_LB={tensions_fullmix['fullmix_3--_vs_AT2020_LB_sigma']}")
+    print("  FULLMIX qualified vs lattice-only (model err included):")
+    for k, q in qualified_comparisons.items():
+        print(f"    {k}: model={q['model_val']:.4f}+/-{q['model_err_stated']:.4f} vs lat={q['lattice_val']:.4f}({q['lattice_err']:.4f}) -> z_lat_only={q['z_lattice_error_only_NOT_hypothesis_test']}, z_qual={q['z_with_stated_model_uncertainty']}")
 
 
 if __name__ == "__main__":

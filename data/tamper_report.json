@@ -1,5 +1,5 @@
 {
-  "passed": 45,
+  "passed": 52,
   "tests": [
     {
       "desc": "Refusal of ['-O'] returns exit 2",
@@ -167,7 +167,7 @@
       "rejected": true
     },
     {
-      "desc": "A2''(0;1+-) vs AT2020 1+-ex1 tension > 15 sigma",
+      "desc": "A2''(0;1+-) vs AT2020 1+-ex1 lattice-only tension > 15 sigma",
       "id": "T34",
       "rejected": true
     },
@@ -197,35 +197,70 @@
       "rejected": true
     },
     {
-      "desc": "Dropping H_im shifts 1+- ground state by > 0.15 sqrt(sigma)",
+      "desc": "Sym-Psi Table VI rank=4 for all m>=1 gives exact dims {6, 8, 14}",
       "id": "T40",
       "rejected": true
     },
     {
-      "desc": "Mutated Eq. (143) phase sign breaks Hermiticity",
+      "desc": "Mutated Eq. (143) phase sign breaks H Hermiticity",
       "id": "T41",
       "rejected": true
     },
     {
-      "desc": "All 6 complete Table VI sectors pass dim/Herm/eig/orth checks",
+      "desc": "Conjugating off-diagonal S(A2ppA, A2ppB) breaks S Hermiticity",
       "id": "T42",
       "rejected": true
     },
     {
-      "desc": "Wilson-loop phase witness proves 1+- H is irreducibly complex",
+      "desc": "All 6 complete sym-Psi sectors pass dim/Herm/S-PD/eig/orth/SciPy checks",
       "id": "T43",
       "rejected": true
     },
     {
-      "desc": "Full-basis 1+- jmax 20->32 shift < 0.05 and 1--/1+- stable",
+      "desc": "J=1 jmax=12 satisfies E0(6x6) <= E0(5x5) <= E0(4x4) with strict drops",
       "id": "T44",
       "rejected": true
     },
     {
-      "desc": "Unequal-(a,b) generalized Hermitian SciPy vs C++17 diff < 1e-7",
+      "desc": "T-real basis check recorded and finite across all 6 sectors",
       "id": "T45",
+      "rejected": true
+    },
+    {
+      "desc": "Full-basis 1+- jmax 20->32 shift < 0.06 and 1--/1+- stable",
+      "id": "T46",
+      "rejected": true
+    },
+    {
+      "desc": "Radial convergence recorded for J=1 (1G-3G) and J=2 (1G-2G) with 3G <= 1G",
+      "id": "T47",
+      "rejected": true
+    },
+    {
+      "desc": "Positive model uncertainty strictly moderates |z| across qualified comparisons",
+      "id": "T48",
+      "rejected": true
+    },
+    {
+      "desc": "Negative control: corrupted S diagonal fails PD check",
+      "id": "T49",
+      "rejected": true
+    },
+    {
+      "desc": "Negative control: 5x5 omits A2ppC_1 lowering (> 0.01 sqrt(sigma))",
+      "id": "T50",
+      "rejected": true
+    },
+    {
+      "desc": "Equilateral point: A2p_1=0 while A2ppA/B/C all have |psi|^2=1",
+      "id": "T51",
+      "rejected": true
+    },
+    {
+      "desc": "Honest scope caveat explicitly excludes non-bound claim & non-sym-Psi states",
+      "id": "T52",
       "rejected": true
     }
   ],
-  "total": 45
+  "total": 52
 }

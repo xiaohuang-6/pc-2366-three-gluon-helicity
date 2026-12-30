@@ -913,5 +913,42 @@
     "max_err_delta_plus": 0.0,
     "max_err_f_plus": 0.0
   },
-  "theorem": "Theorem 1: S3 x Pi group theory, SU(3) C-parity, Dalitz node, Hilbert series, and exact (E,B) <-> helicity maps"
+  "symmetric_psi_table6_completeness": {
+    "T_map": "T: (mu, l) -> (-mu, l) with -(-1)^{J+mu}*conj(c); A2p_m->A2p_m, A2ppC_m->A2ppC_m, A2ppA_m<->A2ppB_m",
+    "complete_dims": {
+      "J1": 6,
+      "J2": 8,
+      "J3": 14
+    },
+    "equilateral_norm_sq_J1_Pplus_m1": {
+      "A2p_1": 0.0,
+      "A2ppA_1": 1.0,
+      "A2ppB_1": 1.0,
+      "A2ppC_1": 1.0
+    },
+    "max_T_conjugacy_err": 0.0,
+    "max_parity_err": 0.0,
+    "max_s3_eq86_err": 8.08254562088053e-16,
+    "subspace_ranks": {
+      "J1_P+_m0": 2,
+      "J1_P+_m1": 4,
+      "J1_P-_m0": 2,
+      "J1_P-_m1": 4,
+      "J2_P+_m0": 0,
+      "J2_P+_m1": 4,
+      "J2_P+_m2": 4,
+      "J2_P-_m0": 0,
+      "J2_P-_m1": 4,
+      "J2_P-_m2": 4,
+      "J3_P+_m0": 2,
+      "J3_P+_m1": 4,
+      "J3_P+_m2": 4,
+      "J3_P+_m3": 4,
+      "J3_P-_m0": 2,
+      "J3_P-_m1": 4,
+      "J3_P-_m2": 4,
+      "J3_P-_m3": 4
+    }
+  },
+  "theorem": "Theorem 1: S3 x Pi group theory, SU(3) C-parity, Dalitz node, Table VI rank-4 completeness, Hilbert series, and exact (E,B) <-> helicity maps"
 }

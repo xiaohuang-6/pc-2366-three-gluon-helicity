@@ -525,13 +525,183 @@ def hilbert_series_and_operators():
     }
 
 
+def check_symmetric_psi_table6_completeness():
+    """Verify exact S_3 x Pi invariance, Table VI parity, linear rank=4 for all m>=1,
+    constant-seed orbit closure, and T-conjugacy of {A2p_m, A2ppA_m, A2ppB_m, A2ppC_m}."""
+    def eval_gid(gid, e13, e23):
+        if gid == 0:
+            return 1.0 + 0j
+        m = 1 if gid <= 6 else gid // 10
+        k = gid if gid <= 6 else gid % 10
+        em13, em23 = e13**m, e23**m
+        return {
+            1: 1 + em13 + em23.conjugate(),
+            2: 1 + em13.conjugate() + em23,
+            3: em13,
+            4: em13.conjugate(),
+            5: em23,
+            6: em23.conjugate(),
+        }[k]
+
+    def build(kind, J, P):
+        fam, ms = kind.rsplit("_", 1)
+        m = int(ms)
+        if m == 0:
+            if J % 2 == 0:
+                return []
+            if fam == "A2p":
+                c = 1.0 / math.sqrt(2.0)
+                return [(c, 0, (1, 1, 1), 0), (c * P, 0, (-1, -1, -1), 0)]
+            c = 1.0 / math.sqrt(6.0)
+            out = []
+            for l in [(-1, 1, 1), (1, 1, -1), (1, -1, 1)]:
+                out.append((c, 0, l, 0))
+                out.append((c * P, 0, (-l[0], -l[1], -l[2]), 0))
+            return out
+        sgn = P if (m % 2 == 0) else -P
+        mfac = -1 if ((J + m) % 2 == 0) else 1
+        gb = 0 if m == 1 else 10 * m
+        if fam == "A2p":
+            c = 0.5
+            return [
+                (c, m, (1, 1, 1), gb + 1), (c * sgn, m, (-1, -1, -1), gb + 1),
+                (c * mfac, -m, (1, 1, 1), gb + 2), (c * mfac * sgn, -m, (-1, -1, -1), gb + 2),
+            ]
+        c = 1.0 / math.sqrt(12.0)
+        if fam == "A2ppA":
+            spec = [(m, 1, (-1, 1, 1), 0), (m, 1, (1, 1, -1), gb + 6), (m, 1, (1, -1, 1), gb + 3),
+                    (-m, mfac, (1, -1, 1), 0), (-m, mfac, (1, 1, -1), gb + 4), (-m, mfac, (-1, 1, 1), gb + 5)]
+        elif fam == "A2ppB":
+            spec = [(m, 1, (1, -1, 1), 0), (m, 1, (1, 1, -1), gb + 3), (m, 1, (-1, 1, 1), gb + 6),
+                    (-m, mfac, (-1, 1, 1), 0), (-m, mfac, (1, 1, -1), gb + 5), (-m, mfac, (1, -1, 1), gb + 4)]
+        elif fam == "A2ppC":
+            spec = [(m, 1, (1, 1, -1), 0), (m, 1, (-1, 1, 1), gb + 3), (m, 1, (1, -1, 1), gb + 6),
+                    (-m, mfac, (1, 1, -1), 0), (-m, mfac, (-1, 1, 1), gb + 4), (-m, mfac, (1, -1, 1), gb + 5)]
+        else:
+            raise ValueError(fam)
+        out = []
+        for mu, pf, l, g in spec:
+            out.append((c * pf, mu, l, g))
+            out.append((c * pf * sgn, mu, (-l[0], -l[1], -l[2]), g))
+        return out
+
+    def eval_state(terms, ws):
+        _, p13, p23 = angles_from_w(*ws)
+        e13, e23 = cmath.exp(1j * p13), cmath.exp(1j * p23)
+        d = {}
+        for cf, mu, l, g in terms:
+            d[(mu, l)] = d.get((mu, l), 0j) + cf * eval_gid(g, e13, e23)
+        return d
+
+    def apply_p(kind, J, d, ws):
+        w1, w2, w3 = ws
+        _, p13, p23 = angles_from_w(w1, w2, w3)
+        ws_p = (w2, w1, w3) if kind == "12" else ((w3, w2, w1) if kind == "13" else (w1, w3, w2))
+        out = {}
+        for (mu, (l1, l2, l3)), amp in d.items():
+            if kind == "12":
+                key, ph = (-mu, (l2, l1, l3)), (-1) ** (J + mu + l1 + l2 - l3)
+            elif kind == "13":
+                key, ph = (-mu, (l3, l2, l1)), ((-1) ** (J - mu - l1 - l2 - l3)) * cmath.exp(-1j * p13 * mu)
+            else:
+                key, ph = (-mu, (l1, l3, l2)), ((-1) ** (J + mu + l1 - l2 - l3)) * cmath.exp(1j * p23 * mu)
+            out[key] = out.get(key, 0j) + amp * ph
+        return out, ws_p
+
+    w_samples = [(1.1, 1.7, 2.3), (0.6, 1.3, 1.7), (2.5, 1.9, 1.2)]
+    max_s3_err = 0.0
+    max_par_err = 0.0
+    max_t_err = 0.0
+    ranks = {}
+    for J in (1, 2, 3):
+        for P in (+1, -1):
+            # m = 0 check
+            f0 = [build("A2p_0", J, P), build("A2pp_0", J, P)]
+            if J % 2 == 0:
+                assert not f0[0] and not f0[1]
+                ranks[f"J{J}_P{'+' if P > 0 else '-'}_m0"] = 0
+            else:
+                d0s = [eval_state(ts, w_samples[0]) for ts in f0]
+                keys = sorted(set().union(*[set(d.keys()) for d in d0s]))
+                M = np.array([[d.get(k, 0j) for k in keys] for d in d0s], dtype=complex)
+                rk = int(np.linalg.matrix_rank(M, tol=1e-10))
+                assert rk == 2
+                ranks[f"J{J}_P{'+' if P > 0 else '-'}_m0"] = rk
+                for ts in f0:
+                    for ws in w_samples:
+                        d0 = eval_state(ts, ws)
+                        for p in ("12", "13", "23"):
+                            dp, wsp = apply_p(p, J, d0, ws)
+                            dt = eval_state(ts, wsp)
+                            for k in set(dp) | set(dt):
+                                max_s3_err = max(max_s3_err, abs(dp.get(k, 0j) - dt.get(k, 0j)))
+                        for (mu, l), v in d0.items():
+                            max_par_err = max(max_par_err, abs(d0.get((mu, (-l[0], -l[1], -l[2])), 0j) - P * ((-1) ** mu) * v))
+            # m = 1..J check: all 4 independent constant-seed states!
+            for m in range(1, J + 1):
+                fams = [f"A2p_{m}", f"A2ppA_{m}", f"A2ppB_{m}", f"A2ppC_{m}"]
+                ts_map = {nm: build(nm, J, P) for nm in fams}
+                for ws in w_samples:
+                    ds = {nm: eval_state(ts_map[nm], ws) for nm in fams}
+                    keys = sorted(set().union(*[set(d.keys()) for d in ds.values()]))
+                    M = np.array([[ds[nm].get(k, 0j) for k in keys] for nm in fams], dtype=complex)
+                    rk = int(np.linalg.matrix_rank(M, tol=1e-10))
+                    assert rk == 4, (J, P, m, ws, rk)
+                    # Verify S3 invariance and Table VI parity
+                    for nm in fams:
+                        d0 = ds[nm]
+                        for p in ("12", "13", "23"):
+                            dp, wsp = apply_p(p, J, d0, ws)
+                            dt = eval_state(ts_map[nm], wsp)
+                            for k in set(dp) | set(dt):
+                                max_s3_err = max(max_s3_err, abs(dp.get(k, 0j) - dt.get(k, 0j)))
+                        for (mu, l), v in d0.items():
+                            max_par_err = max(max_par_err, abs(d0.get((mu, (-l[0], -l[1], -l[2])), 0j) - P * ((-1) ** mu) * v))
+                    # Verify exact antiunitary T: (mu, l) -> (-mu, l), conj(v) * (-(-1)^{J+mu})
+                    t_partner = {
+                        f"A2p_{m}": f"A2p_{m}",
+                        f"A2ppA_{m}": f"A2ppB_{m}",
+                        f"A2ppB_{m}": f"A2ppA_{m}",
+                        f"A2ppC_{m}": f"A2ppC_{m}",
+                    }
+                    for nm, pn in t_partner.items():
+                        td = {(-mu, l): v.conjugate() * (-(-1) ** (J + mu)) for (mu, l), v in ds[nm].items()}
+                        for k in set(td) | set(ds[pn]):
+                            max_t_err = max(max_t_err, abs(td.get(k, 0j) - ds[pn].get(k, 0j)))
+                ranks[f"J{J}_P{'+' if P > 0 else '-'}_m{m}"] = 4
+    # Verify total constant-seed basis dimensions: J=1 -> 6, J=2 -> 8, J=3 -> 14
+    dims = {
+        "J1": ranks["J1_P+_m0"] + ranks["J1_P+_m1"],
+        "J2": ranks["J2_P+_m0"] + ranks["J2_P+_m1"] + ranks["J2_P+_m2"],
+        "J3": ranks["J3_P+_m0"] + ranks["J3_P+_m1"] + ranks["J3_P+_m2"] + ranks["J3_P+_m3"],
+    }
+    assert dims == {"J1": 6, "J2": 8, "J3": 14}
+    assert max_s3_err < 1e-13 and max_par_err < 1e-14 and max_t_err < 1e-14
+    # Verify A2ppA/B/C are exact equilateral-point survivors (unlike A2p) for m not divisible by 3!
+    eq_norms = {}
+    for fam in ("A2p_1", "A2ppA_1", "A2ppB_1", "A2ppC_1"):
+        de = eval_state(build(fam, 1, +1), (1.0, 1.0, 1.0))
+        eq_norms[fam] = round(sum(abs(v) ** 2 for v in de.values()), 12)
+    assert eq_norms["A2p_1"] == 0.0 and all(abs(eq_norms[k] - 1.0) < 1e-11 for k in ("A2ppA_1", "A2ppB_1", "A2ppC_1"))
+    return {
+        "max_s3_eq86_err": max_s3_err,
+        "max_parity_err": max_par_err,
+        "max_T_conjugacy_err": max_t_err,
+        "subspace_ranks": ranks,
+        "complete_dims": dims,
+        "equilateral_norm_sq_J1_Pplus_m1": eq_norms,
+        "T_map": "T: (mu, l) -> (-mu, l) with -(-1)^{J+mu}*conj(c); A2p_m->A2p_m, A2ppC_m->A2ppC_m, A2ppA_m<->A2ppB_m",
+    }
+
+
 def main():
     out = {
         "problem": "PC-2366",
-        "theorem": "Theorem 1: S3 x Pi group theory, SU(3) C-parity, Dalitz node, Hilbert series, and exact (E,B) <-> helicity maps",
+        "theorem": "Theorem 1: S3 x Pi group theory, SU(3) C-parity, Dalitz node, Table VI rank-4 completeness, Hilbert series, and exact (E,B) <-> helicity maps",
         "s3_berman_check": check_s3_berman(),
         "su3_c_parity": check_su3_c_parity(),
         "s3_helicity_fiber_J0_6": s3_helicity_fiber(),
+        "symmetric_psi_table6_completeness": check_symmetric_psi_table6_completeness(),
         "dalitz_node": check_dalitz_node(),
         "operators_and_unitary_maps": hilbert_series_and_operators(),
     }
@@ -540,6 +710,8 @@ def main():
         json.dump(out, f, indent=2, sort_keys=True)
     print("T1 OK:")
     print(f"  S3 checks: {out['s3_berman_check']['cases_checked']} cases, max_err={out['s3_berman_check']['max_s3_relation_err']:.2e}")
+    comp = out["symmetric_psi_table6_completeness"]
+    print(f"  Table VI sym-Psi ranks: complete_dims={comp['complete_dims']}, max_s3={comp['max_s3_eq86_err']:.2e}, max_par={comp['max_parity_err']:.2e}, max_T={comp['max_T_conjugacy_err']:.2e}")
     print(f"  SU(3) C-parity: f_abc={out['su3_c_parity']['f_abc_C']:+d}, d_abc={out['su3_c_parity']['d_abc_C']:+d}, delta_ab={out['su3_c_parity']['delta_ab_C']:+d}")
     print(f"  Dalitz node: K1^2 = {out['dalitz_node']['K1_sq_r2_coeff_exact']} * r^2 + O(r^3), eq128_err={out['dalitz_node']['eq128_check_err']:.2e}")
     print(f"  Dim-6 3g check: {out['operators_and_unitary_maps']['dim6_total_check']}")

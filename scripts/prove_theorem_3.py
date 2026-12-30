@@ -7,10 +7,13 @@ Independent Python verification and analysis of the C++17 2g and 3g helicity-bas
   - Re-computes exact 2x2 mixing eigenvalues & trace conservation for Eq. (174)-(175)
   - Analyzes N_vbar quadrature drift, j_max non-variational upward drift, and Wick O=1 normalization convergence
   - Analyzes unmixed omitted |Psi; A2''; |mu|=1; J^{mp -}> states (J=1,2,3) & complex 2x2 A2' (+) A2''
-  - Independently diagonalizes EVERY complete Table VI complex Hermitian matrix H = H^dag
-    (J=1: 4x4, J=2: 4x4, J=3: 8x8; all allowed |mu|=0..J) via numpy.linalg.eigvalsh, checks
-    Hermiticity, orthogonality, eigenvalue residuals, gauge-invariant Wilson-loop phases,
-    real-only comparison, j_max convergence, and unequal-(a,b) generalized Hermitian H v = E S v!
+  - Independently solves EVERY complete symmetric-Psi Table VI generalized complex Hermitian
+    eigenproblem H v = E S v (J=1: 6x6, J=2: 8x8, J=3: 14x14; all 3 independent A2'' states per
+    |mu|>=1, all allowed |mu|=0..J) via scipy.linalg.eigh(H, S), checks Hermiticity of H and S,
+    positive-definiteness and cond(S), S-orthonormality, eigenvalue residuals, gauge-invariant
+    Wilson-loop phases, T-real basis transformation, basis progression (4x4->5x5->6x6 at jmax=12),
+    j_max convergence, multi-Gaussian radial convergence (1G->2G->3G), and explicit model-side
+    uncertainty budget!
 """
 import cmath
 import json
@@ -245,35 +248,55 @@ def main():
     assert abs((mix1["E1"] + mix1["E2"]) - (mix1["H11"] + mix1["H22"])) < 1e-7
     paper_trace_shift = (9.9902 + 10.3319) - (10.020 + 10.269)
 
-    # 8. Complete Table VI complex Hermitian full-basis verification (J=1: 4x4, J=2: 4x4, J=3: 8x8)
+    # 8. Complete symmetric-Psi Table VI generalized complex Hermitian verification
+    #    (J=1: 6x6, J=2: 8x8, J=3: 14x14; all 3 independent A2'' states per |mu|>=1)
     fm_rows = cpp["full_basis_mixing"]
     assert len(fm_rows) == 6
     max_fm_py_cpp = 0.0
     max_fm_re_py_cpp = 0.0
     max_fm_herm_err = 0.0
+    max_fm_S_herm_err = 0.0
     max_fm_eig_resid = 0.0
-    max_fm_ov_err = 0.0
+    max_fm_S_orth_err = 0.0
+    max_fm_cond_S = 0.0
+    max_T_im_H = 0.0
+    max_T_im_S = 0.0
     fm_by_key = {}
     fm_summary = []
     for r in fm_rows:
+        S = np.array(r["S_re"], dtype=float) + 1j * np.array(r["S_im"], dtype=float)
         H = np.array(r["H_re"], dtype=float) + 1j * np.array(r["H_im"], dtype=float)
         n = H.shape[0]
-        expected_n = 4 if r["J"] in (1, 2) else 8
-        assert n == expected_n and H.shape == (n, n), (r["J"], r["P"], H.shape)
-        herm_np = float(np.max(np.abs(H - H.conj().T)))
-        assert herm_np < 1e-7 and r["max_herm_err"] < 1e-10, (r["J"], r["P"], herm_np, r["max_herm_err"])
-        assert r["max_eig_resid"] < 1e-11 and r["max_offdiag_ov_err"] < 1e-10
-        ev_np = np.linalg.eigvalsh(H)
-        ev_re_np = np.linalg.eigvalsh(H.real)
-        d_ev = float(np.max(np.abs(ev_np - np.array(r["evals"]))))
-        d_re = float(np.max(np.abs(ev_re_np - np.array(r["evals_real_only"]))))
-        assert d_ev < 1e-7 and d_re < 1e-7, (r["J"], r["P"], d_ev, d_re)
+        expected_n = {1: 6, 2: 8, 3: 14}[r["J"]]
+        assert n == expected_n and H.shape == (n, n) and S.shape == (n, n), (r["J"], r["P"], H.shape, S.shape)
+        herm_H_np = float(np.max(np.abs(H - H.conj().T)))
+        herm_S_np = float(np.max(np.abs(S - S.conj().T)))
+        assert herm_H_np < 1e-7 and herm_S_np < 1e-7
+        assert r["max_herm_err"] < 1e-10 and r["max_S_herm_err"] < 1e-10
+        assert r["max_eig_resid"] < 1e-11 and r["max_S_orth_err"] < 1e-11
+        sev = np.linalg.eigvalsh(S)
+        assert float(sev[0]) > 1e-3 and r["cond_S"] < 1e4
+        ev_sp = sp_eigh(H, S, eigvals_only=True)
+        d_ev = float(np.max(np.abs(ev_sp - np.array(r["evals"]))))
+        assert d_ev < 1e-7, (r["J"], r["P"], d_ev)
+        d_re = 0.0
+        if all(x is not None for x in r["evals_real_only"]):
+            sre_ev = np.linalg.eigvalsh(S.real)
+            if float(sre_ev[0]) > 1e-6:
+                ev_re_sp = sp_eigh(H.real, S.real, eigvals_only=True)
+                d_re = float(np.max(np.abs(ev_re_sp - np.array(r["evals_real_only"]))))
+                assert d_re < 1e-7, (r["J"], r["P"], d_re)
         max_fm_py_cpp = max(max_fm_py_cpp, d_ev)
         max_fm_re_py_cpp = max(max_fm_re_py_cpp, d_re)
         max_fm_herm_err = max(max_fm_herm_err, r["max_herm_err"])
+        max_fm_S_herm_err = max(max_fm_S_herm_err, r["max_S_herm_err"])
         max_fm_eig_resid = max(max_fm_eig_resid, r["max_eig_resid"])
-        max_fm_ov_err = max(max_fm_ov_err, r["max_offdiag_ov_err"])
-        # Gauge-invariant Wilson loop phase (proves genuine complex Hermiticity, irreducible by D H D^dag)
+        max_fm_S_orth_err = max(max_fm_S_orth_err, r["max_S_orth_err"])
+        max_fm_cond_S = max(max_fm_cond_S, r["cond_S"])
+        max_T_im_H = max(max_T_im_H, r["max_T_basis_imag_H"])
+        max_T_im_S = max(max_T_im_S, r["max_T_basis_imag_S"])
+
+        # Gauge-invariant Wilson loop phase in raw (A2ppA, A2ppB, A2ppC) basis
         max_loop_sin = 0.0
         best_loop = None
         for i in range(n):
@@ -285,25 +308,89 @@ def main():
                         if sin_ph > max_loop_sin:
                             max_loop_sin = sin_ph
                             best_loop = {"triple": [i, j, k], "mag": round(abs(lp), 6), "phase_rad": round(cmath.phase(lp), 6), "sin_phase": round(sin_ph, 6)}
+
+        # Independent Python T-real basis transformation check (with Eq. 143 i^m phase + (A +/- B)/sqrt(2))
+        U = np.zeros((n, n), dtype=complex)
+        used = set()
+        bnames = r["basis"]
+        inv_s2 = 1.0 / math.sqrt(2.0)
+        for i, nm in enumerate(bnames):
+            if i in used:
+                continue
+            m = int(nm.rsplit("_", 1)[1]) if "_" in nm else 0
+            ph_m = (1j) ** (m % 4)
+            if nm.startswith("A2ppA_"):
+                j = bnames.index("A2ppB_" + nm[6:])
+                U[i, i] = ph_m * inv_s2
+                U[j, i] = ph_m * inv_s2
+                U[i, j] = ph_m * 1j * inv_s2
+                U[j, j] = -ph_m * 1j * inv_s2
+                used.add(i)
+                used.add(j)
+            else:
+                U[i, i] = ph_m
+                used.add(i)
+        assert np.max(np.abs(U.conj().T @ U - np.eye(n))) < 1e-14
+        t_im_H_py = float(np.max(np.abs((U.conj().T @ H @ U).imag)))
+        t_im_S_py = float(np.max(np.abs((U.conj().T @ S @ U).imag)))
+        assert t_im_H_py < 1e-10 and t_im_S_py < 1e-10, (r["J"], r["P"], t_im_H_py, t_im_S_py)
         key = f"{r['J']}{'+' if r['P'] > 0 else '-'}-"
         fm_by_key[key] = r
+        e0_re = r["evals_real_only"][0] if r["evals_real_only"][0] is not None else None
         fm_summary.append({
             "sector": key,
             "dim": n,
+            "basis": bnames,
             "a": r["a"],
             "b": r["b"],
             "E0": r["evals"][0],
             "E1": r["evals"][1],
             "E2": r["evals"][2],
-            "E0_real_only": r["evals_real_only"][0],
-            "herm_minus_real_only": round(r["evals"][0] - r["evals_real_only"][0], 6),
+            "E0_real_only": e0_re,
+            "herm_minus_real_only": round(r["evals"][0] - e0_re, 6) if e0_re is not None else None,
             "max_imag_offdiag": r["max_imag_offdiag"],
+            "max_imag_S_offdiag": r["max_imag_S_offdiag"],
             "max_herm_err": r["max_herm_err"],
+            "max_S_herm_err": r["max_S_herm_err"],
+            "max_eig_resid": r["max_eig_resid"],
+            "max_S_orth_err": r["max_S_orth_err"],
+            "min_eig_S": r["min_eig_S"],
+            "cond_S": round(r["cond_S"], 4),
+            "T_basis_max_imag_H": t_im_H_py,
+            "T_basis_max_imag_S": t_im_S_py,
             "id_wick_min": min(r["id_wick_ratios"]),
             "wilson_loop_max_sin": round(max_loop_sin, 6),
             "wilson_loop_witness": best_loop,
             "gs_weights": r["gs_weights"],
+            "gs_c2_norm": r["gs_c2_norm"],
             "ex1_weights": r["ex1_weights"],
+            "scipy_cpp_diff": d_ev,
+        })
+
+    # 8b. Basis progression check at J=1, jmax=12 (4x4 -> 5x5 -> 6x6 variational monotonicity!)
+    bp_rows = cpp["basis_progression_J1_jmax12"]
+    assert len(bp_rows) == 2
+    bp_summary = []
+    for bp in bp_rows:
+        assert bp["E0_5x5"] <= bp["E0_4x4"] + 1e-10
+        assert bp["E0_6x6"] <= bp["E0_5x5"] + 1e-10
+        lbl = f"1{'+' if bp['P'] > 0 else '-'}-"
+        bp_summary.append({
+            "sector": lbl,
+            "a": bp["a"],
+            "b": bp["b"],
+            "jmax": bp["jmax"],
+            "E0_4x4": bp["E0_4x4"],
+            "E0_5x5": bp["E0_5x5"],
+            "E0_6x6": bp["E0_6x6"],
+            "E1_4x4": bp["E1_4x4"],
+            "E1_5x5": bp["E1_5x5"],
+            "E1_6x6": bp["E1_6x6"],
+            "drop_4_to_5": round(bp["E0_5x5"] - bp["E0_4x4"], 5),
+            "drop_5_to_6": round(bp["E0_6x6"] - bp["E0_5x5"], 5),
+            "drop_4_to_6": round(bp["E0_6x6"] - bp["E0_4x4"], 5),
+            "condS_5x5": round(bp["condS_5x5"], 4),
+            "condS_6x6": round(bp["condS_6x6"], 4),
         })
 
     e0_1pm_fm = fm_by_key["1+-"]["evals"][0]
@@ -315,7 +402,6 @@ def main():
     e0_3mm_fm = fm_by_key["3--"]["evals"][0]
     fm_ratios = {
         "1--/1+-": round(e0_1mm_fm / e0_1pm_fm, 5),
-        "1--/1+-_real_only": round(fm_by_key["1--"]["evals_real_only"][0] / fm_by_key["1+-"]["evals_real_only"][0], 5),
         "1+-ex1/1+-": round(e1_1pm_fm / e0_1pm_fm, 5),
         "2+-/1+-": round(e0_2pm_fm / e0_1pm_fm, 5),
         "2--/1+-": round(e0_2mm_fm / e0_1pm_fm, 5),
@@ -326,7 +412,6 @@ def main():
         "1+-/0++_SGA": round(e0_1pm_fm / e_0pp_sga, 5),
         "1+-/0++_conv8": round(e0_1pm_fm / e_0pp_conv8, 5),
         "1+-_vs_unmixed_A2p0": round(e0_1pm_fm - e_1pm_cm, 5),
-        "1+-_vs_real_only": round(e0_1pm_fm - fm_by_key["1+-"]["evals_real_only"][0], 5),
     }
 
     # 9. Full-basis jmax convergence sweep check
@@ -336,9 +421,11 @@ def main():
     fm_conv = {
         "J1_1pm_E0_12_to_32": round(j1_sw[-1]["E0_1pm"] - j1_sw[0]["E0_1pm"], 5),
         "J1_1pm_E0_20_to_32": round(j1_sw[-1]["E0_1pm"] - next(x["E0_1pm"] for x in j1_sw if x["jmax"] == 20), 5),
+        "J1_1pm_E1_20_to_32": round(j1_sw[-1]["E1_1pm"] - next(x["E1_1pm"] for x in j1_sw if x["jmax"] == 20), 5),
         "J1_1mm_E0_12_to_32": round(j1_sw[-1]["E0_1mm"] - j1_sw[0]["E0_1mm"], 5),
         "J1_1mm_E0_20_to_32": round(j1_sw[-1]["E0_1mm"] - next(x["E0_1mm"] for x in j1_sw if x["jmax"] == 20), 5),
         "J1_ratio_1mm_1pm_at_jmax32": round(j1_sw[-1]["E0_1mm"] / j1_sw[-1]["E0_1pm"], 5),
+        "J1_ratio_1ex_1pm_at_jmax32": round(j1_sw[-1]["E1_1pm"] / j1_sw[-1]["E0_1pm"], 5),
         "J1_id_min_at_jmax32": min(j1_sw[-1]["id_min_1pm"], j1_sw[-1]["id_min_1mm"]),
         "J23_2pm_E0_12_to_26": round(j23_sw[-1]["E0_2pm"] - j23_sw[0]["E0_2pm"], 5),
         "J23_2mm_E0_12_to_26": round(j23_sw[-1]["E0_2mm"] - j23_sw[0]["E0_2mm"], 5),
@@ -347,31 +434,124 @@ def main():
         "J23_3mm_3pm_at_jmax26": round(j23_sw[-1]["E0_3mm"] / j23_sw[-1]["E0_3pm"], 5),
     }
 
-    # 10. Unequal-(a,b) generalized Hermitian check for J=1 (SciPy eigh vs C++17 gen_herm_eigvals)
-    uab_checks = []
-    max_uab_diff = 0.0
-    for u in cpp["unequal_ab_J1"]:
-        S = np.array(u["S"], dtype=float)
-        H = np.array(u["H_re"], dtype=float) + 1j * np.array(u["H_im"], dtype=float)
-        assert np.max(np.abs(S - S.T)) < 1e-12
-        assert np.max(np.abs(H - H.conj().T)) < 1e-7
-        ev_sp = sp_eigh(H, S, eigvals_only=True)
-        diff = float(np.max(np.abs(ev_sp - np.array(u["evals"]))))
-        assert diff < 1e-7, (u["P"], diff, ev_sp, u["evals"])
-        max_uab_diff = max(max_uab_diff, diff)
-        lbl = f"1{'+' if u['P'] > 0 else '-'}-"
-        uab_checks.append({
-            "sector": lbl,
-            "ab": u["ab"],
-            "evals": u["evals"],
-            "shared_ab_E0": fm_by_key[lbl]["evals"][0],
-            "diff_from_shared_ab": round(u["evals"][0] - fm_by_key[lbl]["evals"][0], 5),
-            "scipy_cpp_max_diff": diff,
-        })
+    # 10. Multi-Gaussian radial-function convergence study (J=1: 1G->2G->3G, J=2: 1G->2G)
+    rad_rows = cpp["radial_conv"]
+    rad_by = {(f"{r['J']}{'+' if r['P'] > 0 else '-'}-", r["label"]): r for r in rad_rows}
+    assert len(rad_rows) == 10
+    for r in rad_rows:
+        assert r["min_eig_S"] > 1e-4 and r["cond_S"] < 1e5 and r["max_eig_resid"] < 1e-11
+    rad_shifts = {}
+    for sec in ("1+-", "1--"):
+        e1g = rad_by[(sec, "1G")]["evals"][0]
+        e2g = rad_by[(sec, "2G")]["evals"][0]
+        e3g = rad_by[(sec, "3G")]["evals"][0]
+        e1_1g = rad_by[(sec, "1G")]["evals"][1]
+        e1_3g = rad_by[(sec, "3G")]["evals"][1]
+        rad_shifts[sec] = {
+            "E0_1G": e1g, "E0_2G": e2g, "E0_3G": e3g,
+            "E1_1G": e1_1g, "E1_3G": e1_3g,
+            "shift_1G_to_2G": round(e2g - e1g, 5),
+            "shift_2G_to_3G": round(e3g - e2g, 5),
+            "shift_1G_to_3G": round(e3g - e1g, 5),
+            "E1_shift_1G_to_3G": round(e1_3g - e1_1g, 5),
+            "rel_max_shift": round(max(abs(e2g - e1g), abs(e3g - e1g)) / e1g, 5),
+        }
+    for sec in ("2+-", "2--"):
+        e1g = rad_by[(sec, "1G")]["evals"][0]
+        e2g = rad_by[(sec, "2G")]["evals"][0]
+        rad_shifts[sec] = {
+            "E0_1G": e1g, "E0_2G": e2g,
+            "shift_1G_to_2G": round(e2g - e1g, 5),
+            "rel_max_shift": round(abs(e2g - e1g) / e1g, 5),
+        }
+
+    # 11. Explicit stated model-side uncertainty budget per sector (direct from convergence studies!)
+    # Components combined in quadrature:
+    #   - jmax_err: measured |E0(jmax_max) - E0(22)| (plus factor 1.5 tail margin for unsummed j > jmax_max)
+    #   - radial_err: measured max(|E0_1G - E0_2G|, |E0_1G - E0_3G|) (for J=3: conservative max relative J=1,2 shift * E0)
+    #   - quad_err: max(Table-VIII spline check, 0.5 * (1 - id_wick_min) * E0)
+    #   - ab_opt_err: finite (a,b) grid resolution & shared-(a,b) sensitivity (0.04 sqrt(sigma))
+    #   - Note: non-symmetric-Psi states, 3-body/gluon-exchange, and continuum YM effects are NOT captured in this budget!
+    max_j12_rad_rel = max(rad_shifts[s]["rel_max_shift"] for s in ("1+-", "1--", "2+-", "2--"))
+    j1_32 = j1_sw[-1]
+    j23_26 = j23_sw[-1]
+    spline_err = float(cpp["spline_check"]["abs_diff"])
+    ab_opt_err = 0.04  # shared-(a,b) finite-grid resolution floor (from unequal-(a,b) + grid spacing)
+    unc_by_sector = {}
+    for s in fm_summary:
+        sec = s["sector"]
+        e0 = s["E0"]
+        if sec == "1+-":
+            dj = 1.5 * abs(j1_32["E0_1pm"] - e0)
+            dr = max(abs(rad_shifts[sec]["shift_1G_to_2G"]), abs(rad_shifts[sec]["shift_1G_to_3G"]))
+        elif sec == "1--":
+            dj = 1.5 * abs(j1_32["E0_1mm"] - e0)
+            dr = max(abs(rad_shifts[sec]["shift_1G_to_2G"]), abs(rad_shifts[sec]["shift_1G_to_3G"]))
+        elif sec == "2+-":
+            dj = 1.5 * abs(j23_26["E0_2pm"] - e0)
+            dr = abs(rad_shifts[sec]["shift_1G_to_2G"])
+        elif sec == "2--":
+            dj = 1.5 * abs(j23_26["E0_2mm"] - e0)
+            dr = abs(rad_shifts[sec]["shift_1G_to_2G"])
+        elif sec == "3+-":
+            dj = 1.5 * abs(j23_26["E0_3pm"] - e0)
+            dr = max_j12_rad_rel * e0
+        else:
+            dj = 1.5 * abs(j23_26["E0_3mm"] - e0)
+            dr = max_j12_rad_rel * e0
+        dq = max(spline_err, 0.5 * (1.0 - s["id_wick_min"]) * e0)
+        # Also include angular-truncation residual proxy (0 for complete sym-Psi const-seed subspace; explicit note for asymmetric Psi!)
+        tot_e = math.sqrt(dj**2 + dr**2 + dq**2 + ab_opt_err**2)
+        unc_by_sector[sec] = {
+            "E0": round(e0, 5),
+            "d_jmax": round(dj, 5),
+            "d_radial": round(dr, 5),
+            "d_radial_source": "measured_1G_2G_3G" if sec.startswith("1") else ("measured_1G_2G" if sec.startswith("2") else "transferred_max_rel_J12"),
+            "d_quad_wick": round(dq, 5),
+            "d_ab_grid": ab_opt_err,
+            "d_model_total": round(tot_e, 5),
+            "rel_model_total": round(tot_e / e0, 5),
+        }
+    # Also excited 1+-* model uncertainty
+    dj_ex1 = 1.5 * abs(j1_32["E1_1pm"] - e1_1pm_fm)
+    dr_ex1 = abs(rad_shifts["1+-"]["E1_shift_1G_to_3G"])
+    dq_ex1 = max(spline_err, 0.5 * (1.0 - min(fm_by_key["1+-"]["id_wick_ratios"])) * e1_1pm_fm)
+    tot_ex1 = math.sqrt(dj_ex1**2 + dr_ex1**2 + dq_ex1**2 + ab_opt_err**2)
+    unc_by_sector["1+-ex1"] = {
+        "E0": round(e1_1pm_fm, 5),
+        "d_jmax": round(dj_ex1, 5),
+        "d_radial": round(dr_ex1, 5),
+        "d_radial_source": "measured_1G_3G_E1",
+        "d_quad_wick": round(dq_ex1, 5),
+        "d_ab_grid": ab_opt_err,
+        "d_model_total": round(tot_ex1, 5),
+        "rel_model_total": round(tot_ex1 / e1_1pm_fm, 5),
+    }
+    # Propagate model uncertainty to scale-free ratios R = E_X / E(1+-) (conservative uncorrelated quadrature)
+    # Plus for 1+-/0++, include measured 2g radial shift |e_0pp_sga - e_0pp_conv8|!
+    rel_1pm = unc_by_sector["1+-"]["rel_model_total"]
+    rel_0pp_rad = abs(e_0pp_sga - e_0pp_conv8) / e_0pp_conv8
+    ratio_unc = {}
+    for rk, src in [
+        ("1--/1+-", "1--"), ("1+-ex1/1+-", "1+-ex1"),
+        ("2+-/1+-", "2+-"), ("2--/1+-", "2--"),
+        ("3+-/1+-", "3+-"), ("3--/1+-", "3--"),
+    ]:
+        val = fm_ratios[rk]
+        rel_x = unc_by_sector[src]["rel_model_total"]
+        ratio_unc[rk] = round(val * math.sqrt(rel_x**2 + rel_1pm**2), 5)
+    ratio_unc["3--/3+-"] = round(fm_ratios["3--/3+-"] * math.sqrt(unc_by_sector["3--"]["rel_model_total"]**2 + unc_by_sector["3+-"]["rel_model_total"]**2), 5)
+    ratio_unc["1+-/0++_SGA"] = round(fm_ratios["1+-/0++_SGA"] * math.sqrt(rel_1pm**2 + rel_0pp_rad**2), 5)
+    ratio_unc["1+-/0++_conv8"] = round(fm_ratios["1+-/0++_conv8"] * rel_1pm, 5)
+    model_unc = {
+        "sectors": unc_by_sector,
+        "ratio_model_err_uncorrelated": ratio_unc,
+        "note": "Model-side numerical/basis/radial uncertainty within the constant-seed symmetric-Psi two-body funnel Hamiltonian only; excludes non-symmetric-Psi states, anisotropic/4G+ tails, 3-body forces, and continuum YM effects.",
+    }
 
     out = {
         "problem": "PC-2366",
-        "theorem": "Theorem 3: Full 2g/3g helicity solver audit, complete Table VI complex Hermitian diagonalization (all |mu|=0..J), convergence, and unequal-(a,b) check",
+        "theorem": "Theorem 3: Full 2g/3g helicity solver audit, complete symmetric-Psi Table VI generalized complex Hermitian diagonalization (all 3 A2'' states per |mu|>=1, all |mu|=0..J), radial & jmax convergence, and model-side uncertainty budget",
         "max_2g_py_cpp_diff": max_2g_py_cpp,
         "max_3g_kin_py_cpp_diff": max_3g_kin_diff,
         "max_A2p_parity_deg_err": max(a2p_deg_errs),
@@ -394,13 +574,18 @@ def main():
             "max_py_cpp_eig_diff": max_fm_py_cpp,
             "max_py_cpp_real_only_eig_diff": max_fm_re_py_cpp,
             "max_herm_err": max_fm_herm_err,
+            "max_S_herm_err": max_fm_S_herm_err,
             "max_eig_resid": max_fm_eig_resid,
-            "max_offdiag_ov_err": max_fm_ov_err,
+            "max_S_orth_err": max_fm_S_orth_err,
+            "max_cond_S": round(max_fm_cond_S, 4),
+            "max_T_basis_imag_H": max_T_im_H,
+            "max_T_basis_imag_S": max_T_im_S,
             "sectors": fm_summary,
+            "basis_progression_J1_jmax12": bp_summary,
             "ratios": fm_ratios,
             "jmax_convergence": fm_conv,
-            "unequal_ab_J1": uab_checks,
-            "max_unequal_ab_scipy_cpp_diff": max_uab_diff,
+            "radial_convergence": rad_shifts,
+            "model_uncertainty_budget": model_unc,
         },
     }
     os.makedirs("data", exist_ok=True)
@@ -410,13 +595,16 @@ def main():
     print(f"  2g Py vs C++17 max diff = {max_2g_py_cpp:.2e}")
     print(f"  3g kin Py vs C++17 max diff = {max_3g_kin_diff:.2e}")
     print(f"  A2' exact parity deg max err = {max(a2p_deg_errs):.2e}")
-    print(f"  FULLMIX Herm eig Py vs C++17 max diff = {max_fm_py_cpp:.2e}, max_herm_err = {max_fm_herm_err:.2e}, max_eig_resid = {max_fm_eig_resid:.2e}")
+    print(f"  FULLMIX gen Herm eig SciPy vs C++17 max diff = {max_fm_py_cpp:.2e}, hermH={max_fm_herm_err:.2e}, hermS={max_fm_S_herm_err:.2e}, resid={max_fm_eig_resid:.2e}, condS_max={max_fm_cond_S:.2f}")
+    print(f"  T-real basis max|Im(H)|={max_T_im_H:.2e}, max|Im(S)|={max_T_im_S:.2e}")
     print(f"  FULLMIX ratios: 1--/1+-={fm_ratios['1--/1+-']:.4f}, 1+-*/1+-={fm_ratios['1+-ex1/1+-']:.4f}, 2+-/1+-={fm_ratios['2+-/1+-']:.4f}, 2--/1+-={fm_ratios['2--/1+-']:.4f}, 3+-/1+-={fm_ratios['3+-/1+-']:.4f}, 3--/1+-={fm_ratios['3--/1+-']:.4f}, 3--/3+-={fm_ratios['3--/3+-']:.4f}")
     print(f"  FULLMIX 1+-/0++: {fm_ratios['1+-/0++_SGA']:.4f} (SGA) / {fm_ratios['1+-/0++_conv8']:.4f} (conv8) vs AT2020=1.7812")
     for s in fm_summary:
-        print(f"  FULLMIX {s['sector']} (dim={s['dim']}): E0={s['E0']:.4f} (re_only={s['E0_real_only']:.4f}) E1={s['E1']:.4f} max_im={s['max_imag_offdiag']:.4f} loop_sin={s['wilson_loop_max_sin']:.4f}")
-    for u in uab_checks:
-        print(f"  UNEQUAL_AB {u['sector']}: E0={u['evals'][0]:.4f} (diff vs shared={u['diff_from_shared_ab']:+.4f}, scipy_cpp={u['scipy_cpp_max_diff']:.2e})")
+        print(f"  FULLMIX {s['sector']} (dim={s['dim']}): E0={s['E0']:.4f} (+/-{unc_by_sector[s['sector']]['d_model_total']:.3f} model) E1={s['E1']:.4f} condS={s['cond_S']:.2f} T_imH={s['T_basis_max_imag_H']:.2e}")
+    for b in bp_summary:
+        print(f"  PROG {b['sector']} jmax=12: 4x4={b['E0_4x4']:.4f} -> 5x5={b['E0_5x5']:.4f} -> 6x6={b['E0_6x6']:.4f}")
+    for sec, rs in rad_shifts.items():
+        print(f"  RAD {sec}: {rs}")
 
 
 if __name__ == "__main__":

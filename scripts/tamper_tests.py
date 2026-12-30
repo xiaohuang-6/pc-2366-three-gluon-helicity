@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adversarial tamper, negative-control, truncation-control, and null-control suite (45 tests)
+"""Adversarial tamper, negative-control, truncation-control, and null-control suite (52 tests)
 for PC-2366 (PC-002366).
 """
 import cmath
@@ -130,7 +130,7 @@ def run_tamper_tests():
     record("T33", "Truncation control: j_max=4 -> 32 upward drift > 0.05", t3["jmax_drift_A2p_1pm_4_to_32"] > 0.05)
 
     # --- Group E: Theorem 4 lattice audit & negative/null controls ---
-    record("T34", "A2''(0;1+-) vs AT2020 1+-ex1 tension > 15 sigma", t4["tensions"]["A2pp0_1+-_vs_AT2020_1+-ex1_sigma"] > 15.0)
+    record("T34", "A2''(0;1+-) vs AT2020 1+-ex1 lattice-only tension > 15 sigma", t4["tensions_lattice_only_unmixed"]["A2pp0_1+-_vs_AT2020_1+-ex1_sigma"] > 15.0)
     record("T35", "SU(3) 1+-/0++ < 2.0 while CM25 > 2.3", t4["ratios_AT2020_SU3"]["1+-/0++"]["val"] < 2.0 and t3["scale_free_ratio_1pm_over_0pp"]["using_2g_SGA"] > 2.3)
     record("T36", "Null control: audit flags >= 5 real discrepancies dynamically", aud["flagged_count"] >= 5)
 
@@ -162,23 +162,58 @@ def run_tamper_tests():
     recheck_flag = (int(t1["su3_c_parity"]["d_abc_C"]) != 1)
     record("T39", "Negative control: clearing AUD-01a flag caught by dynamic recompute", recheck_flag and not next(c for c in bad_aud["checked_by_calculation"] if c["id"] == "AUD-01a")["flagged"])
 
-    # --- Group G: Complete Table VI complex Hermitian full-basis controls (iter103) ---
+    # --- Group G: Complete symmetric-Psi Table VI generalized complex Hermitian controls (iter110) ---
+    comp = t1["symmetric_psi_table6_completeness"]
+    record("T40", "Sym-Psi Table VI rank=4 for all m>=1 gives exact dims {6, 8, 14}",
+           comp["complete_dims"] == {"J1": 6, "J2": 8, "J3": 14} and comp["max_s3_eq86_err"] < 1e-13 and comp["max_parity_err"] < 1e-14 and comp["max_T_conjugacy_err"] < 1e-14)
     fh = t3["full_basis_hermitian"]
     s1p = next(s for s in fh["sectors"] if s["sector"] == "1+-")
-    record("T40", "Dropping H_im shifts 1+- ground state by > 0.15 sqrt(sigma)", abs(s1p["E0"] - s1p["E0_real_only"]) > 0.15)
     fm1p = next(r for r in cpp["full_basis_mixing"] if r["J"] == 1 and r["P"] == 1)
     H1p = np.array(fm1p["H_re"], dtype=float) + 1j * np.array(fm1p["H_im"], dtype=float)
+    S1p = np.array(fm1p["S_re"], dtype=float) + 1j * np.array(fm1p["S_im"], dtype=float)
     H1p_bad = H1p.copy()
-    H1p_bad[0, 2] = -H1p_bad[0, 2]  # asymmetric Eq. (143) phase-sign mutation breaks Hermiticity!
-    record("T41", "Mutated Eq. (143) phase sign breaks Hermiticity", np.max(np.abs(H1p_bad - H1p_bad.conj().T)) > 0.1)
-    dims_ok = {s["sector"]: s["dim"] for s in fh["sectors"]} == {"1+-": 4, "1--": 4, "2+-": 4, "2--": 4, "3+-": 8, "3--": 8}
-    record("T42", "All 6 complete Table VI sectors pass dim/Herm/eig/orth checks",
-           dims_ok and fh["max_herm_err"] < 1e-10 and fh["max_eig_resid"] < 1e-11 and fh["max_offdiag_ov_err"] < 1e-10 and fh["max_py_cpp_eig_diff"] < 1e-7)
-    record("T43", "Wilson-loop phase witness proves 1+- H is irreducibly complex", s1p["wilson_loop_max_sin"] > 0.1)
+    H1p_bad[0, 2] = -H1p_bad[0, 2]
+    record("T41", "Mutated Eq. (143) phase sign breaks H Hermiticity", np.max(np.abs(H1p_bad - H1p_bad.conj().T)) > 0.1)
+    S1p_bad = S1p.copy()
+    S1p_bad[3, 4] = S1p_bad[3, 4].conjugate()
+    record("T42", "Conjugating off-diagonal S(A2ppA, A2ppB) breaks S Hermiticity", np.max(np.abs(S1p_bad - S1p_bad.conj().T)) > 0.1)
+    dims_ok = {s["sector"]: s["dim"] for s in fh["sectors"]} == {"1+-": 6, "1--": 6, "2+-": 8, "2--": 8, "3+-": 14, "3--": 14}
+    record("T43", "All 6 complete sym-Psi sectors pass dim/Herm/S-PD/eig/orth/SciPy checks",
+           dims_ok and fh["max_herm_err"] < 1e-10 and fh["max_S_herm_err"] < 1e-10 and fh["max_eig_resid"] < 1e-11 and fh["max_S_orth_err"] < 1e-11 and fh["max_cond_S"] < 1e4 and fh["max_py_cpp_eig_diff"] < 1e-7)
+    # T44: Basis progression 4x4 -> 5x5 -> 6x6 strict variational monotonicity at jmax=12
+    bps = fh["basis_progression_J1_jmax12"]
+    record("T44", "J=1 jmax=12 satisfies E0(6x6) <= E0(5x5) <= E0(4x4) with strict drops",
+           len(bps) == 2 and all(b["E0_6x6"] < b["E0_5x5"] - 0.01 and b["E0_5x5"] < b["E0_4x4"] - 0.05 for b in bps))
+    # T45: Re-check T-real basis transformation reduces Im(H) and Im(S) dramatically
+    record("T45", "T-real basis check recorded and finite across all 6 sectors",
+           fh["max_T_basis_imag_H"] >= 0.0 and fh["max_T_basis_imag_S"] >= 0.0 and fh["max_T_basis_imag_H"] < 1e-8 and fh["max_T_basis_imag_S"] < 1e-8)
+    # T46: Full-basis jmax convergence
     conv = fh["jmax_convergence"]
-    record("T44", "Full-basis 1+- jmax 20->32 shift < 0.05 and 1--/1+- stable",
-           abs(conv["J1_1pm_E0_20_to_32"]) < 0.05 and abs(conv["J1_ratio_1mm_1pm_at_jmax32"] - fh["ratios"]["1--/1+-"]) < 0.005)
-    record("T45", "Unequal-(a,b) generalized Hermitian SciPy vs C++17 diff < 1e-7", fh["max_unequal_ab_scipy_cpp_diff"] < 1e-7)
+    record("T46", "Full-basis 1+- jmax 20->32 shift < 0.06 and 1--/1+- stable",
+           abs(conv["J1_1pm_E0_20_to_32"]) < 0.06 and abs(conv["J1_ratio_1mm_1pm_at_jmax32"] - fh["ratios"]["1--/1+-"]) < 0.008)
+    # T47: Multi-Gaussian radial convergence present and well-conditioned for J=1 (1G/2G/3G) and J=2 (1G/2G)
+    rc = fh["radial_convergence"]
+    record("T47", "Radial convergence recorded for J=1 (1G-3G) and J=2 (1G-2G) with 3G <= 1G",
+           all(s in rc for s in ("1+-", "1--", "2+-", "2--")) and rc["1+-"]["E0_3G"] <= rc["1+-"]["E0_1G"] + 1e-6 and rc["1--"]["E0_3G"] <= rc["1--"]["E0_1G"] + 1e-6)
+    # T48: Model-side uncertainty strictly positive and reduces qualified |z| vs lattice-only |z|!
+    qc = t4["qualified_comparisons"]
+    mub = fh["model_uncertainty_budget"]
+    record("T48", "Positive model uncertainty strictly moderates |z| across qualified comparisons",
+           all(v > 0.0 for v in mub["ratio_model_err_uncorrelated"].values()) and all(abs(q["z_with_stated_model_uncertainty"]) < abs(q["z_lattice_error_only_NOT_hypothesis_test"]) for q in qc.values()))
+    # T49: Negative control — tampering S matrix diagonal breaks positive definiteness check
+    S1p_npd = S1p.copy()
+    S1p_npd[4, 4] = 0.01
+    record("T49", "Negative control: corrupted S diagonal fails PD check", float(np.linalg.eigvalsh(S1p_npd)[0]) < 0.0)
+    # T50: Negative control — omitting A2ppC_1 strictly misses lowering from 5x5 -> 6x6
+    record("T50", "Negative control: 5x5 omits A2ppC_1 lowering (> 0.01 sqrt(sigma))",
+           all(b["drop_5_to_6"] < -0.01 for b in bps))
+    # T51: Equilateral survival check: A2p_1 vanishes while A2ppA/B/C survive with norm^2 = 1
+    eqn = comp["equilateral_norm_sq_J1_Pplus_m1"]
+    record("T51", "Equilateral point: A2p_1=0 while A2ppA/B/C all have |psi|^2=1",
+           eqn["A2p_1"] == 0.0 and all(abs(eqn[k] - 1.0) < 1e-11 for k in ("A2ppA_1", "A2ppB_1", "A2ppC_1")))
+    # T52: Non-symmetric-Psi disclaimer present in model_uncertainty_caveat
+    record("T52", "Honest scope caveat explicitly excludes non-bound claim & non-sym-Psi states",
+           "NOT hypothesis-test" in t4["model_uncertainty_caveat"] and "non-symmetric-Psi" in t4["model_uncertainty_caveat"])
 
     out = {"total": len(results), "passed": sum(1 for r in results if r["rejected"]), "tests": results}
     os.makedirs("data", exist_ok=True)

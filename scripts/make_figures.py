@@ -59,16 +59,27 @@ def fig1_spectrum_audit(t4, cpp):
         ax.scatter(xpos[c] - 0.19, r["E_A2pp"] / e1, color="#9467bd", marker="D", s=38, zorder=5,
                    label=r"Unmixed omitted $A_2''(|\mu|=1)$" if i == 0 else None)
 
-    # 3. Complete Table VI complex Hermitian full-basis (all |mu|=0..J, ratio to its own E0(1+-))
+    # 3. Complete symmetric-Psi Table VI gen. complex Hermitian (J=1: 6x6, J=2: 8x8, J=3: 14x14)
+    #    with stated model-side uncertainty bars (finite jmax + 1G-3G radial + quad + (a,b))
     fm_map = {f"{r['J']}{'+' if r['P'] > 0 else '-'}-": r for r in cpp["full_basis_mixing"]}
     e1_fm = fm_map["1+-"]["evals"][0]
+    t3 = json.load(open("data/results_t3.json"))
+    r_unc = t3["full_basis_hermitian"]["model_uncertainty_budget"]["ratio_model_err_uncorrelated"]
     first_fm = True
     for c in cats:
         evs = fm_map[c]["evals"]
-        for ev in evs[:2]:
-            ax.scatter(xpos[c] - 0.05, ev / e1_fm, color="#008080", marker="*", s=95, zorder=6,
-                       edgecolor="black", linewidths=0.4,
-                       label=r"Full Table VI Hermitian ($E_0, E_1$, all $|\mu|\leq J$)" if first_fm else None)
+        for ei, ev in enumerate(evs[:2]):
+            y = ev / e1_fm
+            ekey = f"{c}/1+-" if ei == 0 else ("1+-ex1/1+-" if c == "1+-" else None)
+            yerr = r_unc.get(ekey, 0.0) if ekey else 0.0
+            if yerr > 0.0:
+                ax.errorbar(xpos[c] - 0.05, y, yerr=yerr, fmt="*", color="#008080", markersize=9.5,
+                            markeredgecolor="black", markeredgewidth=0.4, capsize=2.8, elinewidth=1.2, zorder=6,
+                            label=r"Full sym-$\Psi$ Herm. ($6/8/14$, $\pm$ model unc.)" if first_fm else None)
+            else:
+                ax.scatter(xpos[c] - 0.05, y, color="#008080", marker="*", s=95, zorder=6,
+                           edgecolor="black", linewidths=0.4,
+                           label=r"Full sym-$\Psi$ Herm. ($6/8/14$, $\pm$ model unc.)" if first_fm else None)
             first_fm = False
 
     # 4. AT2020 SU(3) continuum (normalized to 6.065)
@@ -121,7 +132,7 @@ def fig1_spectrum_audit(t4, cpp):
     ax.set_ylim(0.92, 1.61)
     ax.grid(axis="y", alpha=0.3)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.10), frameon=True, ncol=3, fontsize=7.8)
-    ax.set_title(r"PC-2366: Scale-Free $C$-Odd Glueball Spectrum — Unmixed & Full Hermitian Helicity vs Lattice QCD")
+    ax.set_title(r"PC-2366: Scale-Free $C$-Odd Glueball Spectrum — Complete Sym-$\Psi$ Hermitian Basis vs Lattice QCD")
     fig.subplots_adjust(bottom=0.22, top=0.92, left=0.08, right=0.98)
     fig.savefig("figures/fig1_spectrum_audit.png")
     plt.close(fig)
@@ -136,13 +147,21 @@ def fig2_convergence_and_bounds(t2, t4, cpp):
     ax1.plot(js, [r["A2pp_1mm"] for r in cpp["jmax_sweep"]], "^-", color="#2ca02c", ms=3.8, label=r"Unmixed $|A_2'';0;1^{--}\rangle$")
     j1_fm = [r for r in cpp["fullmix_jmax_sweep"] if r["group"] == "J1"]
     jf1 = [r["jmax"] for r in j1_fm]
-    ax1.plot(jf1, [r["E0_1pm"] for r in j1_fm], "*-", color="#008080", ms=7.0, lw=1.6, label=r"Full $4\times4$ Herm. $E_0(1^{+-})$")
-    ax1.plot(jf1, [r["E0_1mm"] for r in j1_fm], "d-", color="#9467bd", ms=5.0, lw=1.6, label=r"Full $4\times4$ Herm. $E_0(1^{--})$")
+    ax1.plot(jf1, [r["E0_1pm"] for r in j1_fm], "*-", color="#008080", ms=7.0, lw=1.6, label=r"Complete $6\times6$ Herm. $E_0(1^{+-})$")
+    ax1.plot(jf1, [r["E0_1mm"] for r in j1_fm], "d-", color="#9467bd", ms=5.0, lw=1.6, label=r"Complete $6\times6$ Herm. $E_0(1^{--})$")
+    # Overlay 3G radial-convergence points at jmax=20!
+    rad_map = {(f"{r['J']}{'+' if r['P'] > 0 else '-'}-", r["label"]): r for r in cpp["radial_conv"]}
+    ax1.scatter([20], [rad_map[("1+-", "3G")]["evals"][0]], color="#004d4d", marker="P", s=55, zorder=7,
+                label=rf"3G $1^{{+-}}$ ($j_{{\max}}=20$): {rad_map[('1+-', '3G')]['evals'][0]:.2f}")
+    ax1.scatter([20], [rad_map[("1--", "3G")]["evals"][0]], color="#4b0082", marker="P", s=55, zorder=7,
+                label=rf"3G $1^{{--}}$ ($j_{{\max}}=20$): {rad_map[('1--', '3G')]['evals'][0]:.2f}")
     ax1.axvline(20, color="0.45", ls=":", lw=1.1, label=r"CM25 cutoff $j_{\max}=20$")
     ax1.set_xlabel(r"Wick partial-wave cutoff $j_{\max}$")
     ax1.set_ylabel(r"Energy $E / \sqrt{\sigma}$")
-    ax1.set_ylim(9.05, 10.48)
-    ax1.set_title(r"(a) $j_{\max}$ Truncation Drift (Unmixed & Full $4\times4$)")
+    y_lo = min(r["E0_1pm"] for r in j1_fm)
+    y_lo = min(y_lo, rad_map[("1+-", "3G")]["evals"][0]) - 0.18
+    ax1.set_ylim(y_lo, 10.48)
+    ax1.set_title(r"(a) $j_{\max}$ & Radial ($1\mathrm{G}\to 3\mathrm{G}$) Convergence ($6\times6$ Basis)")
     ax1.grid(alpha=0.3)
     ax1b = ax1.twinx()
     ax1b.plot(js, [r["A2p_id"] for r in cpp["jmax_sweep"]], "o--", color="#7f7f7f", alpha=0.75, ms=3.2, lw=1.0,
@@ -219,16 +238,17 @@ def fig3_dalitz_node_and_eb(t4):
     ax1.set_title(r"(a) $A_2'$ ($|\mu|=1$) Forced Node at Equilateral Center")
     ax1.legend(loc="lower center", bbox_to_anchor=(0.5, 0.01), fontsize=7.5, framealpha=0.92)
 
-    # Right: GEVP 2-state detectability contour for unmixed CM25 (2.49%) & full-basis Herm. (9.08%)
+    # Right: GEVP 2-state detectability contour for unmixed CM25 (2.49%) & complete 6x6 Herm.
     E1 = t4["gevp_detectability"]["E1_sqrt_sigma"]
     E2 = t4["gevp_detectability"]["E2_sqrt_sigma"]
     E2_fm = t4["gevp_detectability"]["E2_fullmix_sqrt_sigma"]
+    pct_fm = 100.0 * (E2_fm / E1 - 1.0)
     eps = np.logspace(-3, -0.3, 120)
     for tval, col, ls in [(0.3, "#1f77b4", "-"), (0.5, "#ff7f0e", "--"), (0.8, "#d62728", ":")]:
         ax2.plot(eps, eps * math.exp(-E2 * tval) / 3.0, color=col, ls=ls, lw=1.8,
                  label=rf"Unmixed $2.5\%$ ($t\sqrt{{\sigma}}={tval}$)")
     ax2.plot(eps, eps * math.exp(-E2_fm * 0.3) / 3.0, color="#008080", ls="-.", lw=1.6,
-             label=rf"Full Herm. $9.1\%$ ($t\sqrt{{\sigma}}=0.3$)")
+             label=rf"Complete $6\times6$ ${pct_fm:.1f}\%$ ($t\sqrt{{\sigma}}=0.3$)")
     ax2.fill_between(eps, 1e-5, eps * math.exp(-E2 * 0.5) / 3.0, color="#ff7f0e", alpha=0.10)
     ax2.set_xscale("log")
     ax2.set_yscale("log")
