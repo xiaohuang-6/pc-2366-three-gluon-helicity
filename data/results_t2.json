@@ -1,0 +1,188 @@
+{
+  "problem": "PC-2366",
+  "theorem": "Theorem 2: Exact |Delta Q_D|=6 parity-degeneracy obstruction, Herbst stability, Hall-Post bounds, and E/B cavity splitting",
+  "theorem_2a_duality": {
+    "A2p_A2pp_mix_by_V12_count": 6,
+    "A2p_parity_flip_+++_to_---": {
+      "allowed_by_le_2body": 0,
+      "max_abs_delta_QD": 6,
+      "min_helicity_flips": 3,
+      "total_pairs": 1
+    },
+    "A2p_triplets": [
+      [
+        -1,
+        -1,
+        -1
+      ],
+      [
+        1,
+        1,
+        1
+      ]
+    ],
+    "A2pp_sign_flip_by_V12_count": 8,
+    "A2pp_triplets": [
+      [
+        -1,
+        -1,
+        1
+      ],
+      [
+        -1,
+        1,
+        -1
+      ],
+      [
+        -1,
+        1,
+        1
+      ],
+      [
+        1,
+        -1,
+        -1
+      ],
+      [
+        1,
+        -1,
+        1
+      ],
+      [
+        1,
+        1,
+        -1
+      ]
+    ],
+    "eq150_matches_count": true,
+    "two_gluon_parity_flip_++_to_--": {
+      "abs_delta_QD": 4,
+      "allowed_by_2body": true,
+      "min_helicity_flips": 2
+    }
+  },
+  "theorem_2b_herbst_hall_post": {
+    "AT2020_1pm_sqrt_sigma": 6.065,
+    "alpha_s_crit_2g_spinless": "0.4244131815783876",
+    "alpha_s_paper": "0.450",
+    "hall_post_3e0_at_herbst_crit": 3.4098039096010377,
+    "hall_post_3e0_pure_linear_Y": 7.1030947755390565,
+    "hall_post_3e0_pure_linear_delta": 6.69686197759254,
+    "hall_post_kinetic_sharp_min_ratio_50k": 1.0107871785286944,
+    "herbst_partial_waves": {
+      "0": {
+        "kappa_crit_gamma": "0.636619772367581",
+        "kappa_crit_mellin": "0.636619772367581",
+        "rel_diff": "0.0"
+      },
+      "1": {
+        "kappa_crit_gamma": "1.5707963267949",
+        "kappa_crit_mellin": "1.5707963267949",
+        "rel_diff": "0.0"
+      },
+      "2": {
+        "kappa_crit_gamma": "2.54647908947033",
+        "kappa_crit_mellin": "2.54647908947033",
+        "rel_diff": "0.0"
+      },
+      "3": {
+        "kappa_crit_gamma": "3.53429173528852",
+        "kappa_crit_mellin": "3.53429173528852",
+        "rel_diff": "1.19313e-81"
+      }
+    },
+    "kappa_2g_spinless_exceeds_herbst": true,
+    "kappa_2g_spinless_l0": "0.675",
+    "kappa_3g_pair_collapse": "0.3375",
+    "kappa_3g_pair_collapse_stable": true,
+    "kappa_eff_2g_Dplus_2pp": "0.27",
+    "kappa_eff_2g_Dplus_stable": true,
+    "kappa_eff_2g_Splus_0pp": "0.45",
+    "kappa_eff_2g_Splus_stable": true,
+    "pure_linear_exceeds_AT2020_1pm": true,
+    "two_over_pi": "0.63661977236758138243"
+  },
+  "theorem_2c_eb_splitting": {
+    "N_E_matrix_eigenvals": [
+      0.0,
+      1.9999999999999996,
+      2.0
+    ],
+    "N_E_matrix_in_hel_J1_Pplus": [
+      [
+        1.5,
+        0.790569415,
+        0.3535533906
+      ],
+      [
+        0.790569415,
+        0.75,
+        -0.5590169944
+      ],
+      [
+        0.3535533906,
+        -0.5590169944,
+        1.75
+      ]
+    ],
+    "cavity_1mm_over_1pm_pred": "1.212571534",
+    "cavity_1pm_ex_over_1pm_pred": "1.425143068",
+    "cavity_2pm_over_2mm_pred": "1.175306386",
+    "offdiag_A2p_A2pp_norm": 0.8660254037844385,
+    "su3_delta_EB_per_mode": {
+      "0++_to_0-+": {
+        "err": 0.0497,
+        "val": 1.871
+      },
+      "1+-_to_1+-ex1_per_NE": {
+        "err": 0.0361,
+        "val": 0.8775
+      },
+      "1+-_to_1--": {
+        "err": 0.1077,
+        "val": 2.245
+      },
+      "2++_to_2-+": {
+        "err": 0.0926,
+        "val": 1.426
+      },
+      "2--_to_2+-": {
+        "err": 0.1921,
+        "val": 0.66
+      },
+      "3+-_to_3--_LB": {
+        "err": 0.1769,
+        "val": 1.34
+      }
+    },
+    "suinf_delta_EB_per_mode": {
+      "0++_to_0-+": {
+        "err": 0.0295,
+        "val": 1.639
+      },
+      "1+-_to_1+-ex1_per_NE": {
+        "err": 0.0311,
+        "val": 0.8565
+      },
+      "1+-_to_1--": {
+        "err": 0.1128,
+        "val": 1.5
+      },
+      "2++_to_2-+": {
+        "err": 0.0405,
+        "val": 1.432
+      },
+      "2--_to_2+-": {
+        "err": 0.0944,
+        "val": 0.656
+      },
+      "3+-_to_3--_LB": {
+        "err": 0.1363,
+        "val": 1.622
+      }
+    },
+    "x_TE_j1": "2.743707269992269",
+    "x_TM_j1": "4.493409457909064",
+    "x_TM_over_x_TE": "1.637714601354584"
+  }
+}

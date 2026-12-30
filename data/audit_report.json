@@ -1,0 +1,254 @@
+{
+  "checked_by_calculation": [
+    {
+      "abs_diff": 2.0,
+      "claim": "Quoted C-parity of totally symmetric d^{abc} color singlet is +1 (exact: -1)",
+      "computed_value": -1.0,
+      "flagged": true,
+      "id": "AUD-01a",
+      "location": "Table I (p. 6) & Sec. II.A",
+      "quoted_value": 1.0,
+      "rel_diff": 2.0,
+      "source": "arXiv:2609.16790v1"
+    },
+    {
+      "abs_diff": 2.0,
+      "claim": "Quoted C-parity of totally antisymmetric f^{abc} color singlet is -1 (exact: +1)",
+      "computed_value": 1.0,
+      "flagged": true,
+      "id": "AUD-01b",
+      "location": "Table I (p. 6) & Sec. II.A",
+      "quoted_value": -1.0,
+      "rel_diff": 2.0,
+      "source": "arXiv:2609.16790v1"
+    },
+    {
+      "abs_diff": 0.370157,
+      "claim": "Lowest M(1--)/M(1+-) ratio in A2' (1.000) vs AT2020 SU(3) continuum (8.31/6.065 = 1.3702)",
+      "computed_value": 1.0,
+      "flagged": true,
+      "id": "AUD-02",
+      "location": "Table VIII (p. 37) vs Table 17 (p. 44)",
+      "quoted_value": 1.370156636438582,
+      "rel_diff": 0.270156,
+      "source": "arXiv:2503.15146v1 vs arXiv:2007.06422"
+    },
+    {
+      "abs_diff": 0.0331,
+      "claim": "Sum of mixed eigenvalues (9.9902+10.3319) vs sum of unmixed minima (10.020+10.269)",
+      "computed_value": 20.3221,
+      "flagged": true,
+      "id": "AUD-03",
+      "location": "Sec. V.C.4, Eqs. (174)-(175) (p. 35)",
+      "quoted_value": 20.289,
+      "rel_diff": 0.001631,
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "abs_diff": 0.264515,
+      "claim": "A2''(0;1+-) / A2'(0;1+-) ratio vs AT2020 M(1+-ex1)/M(1+-gs) (7.82/6.065 = 1.2894)",
+      "computed_value": 1.02485,
+      "flagged": true,
+      "id": "AUD-04a",
+      "location": "p. 36, Table VIII vs Table 17",
+      "quoted_value": 1.2893652102225885,
+      "rel_diff": 0.205151,
+      "source": "arXiv:2503.15146v1 vs arXiv:2007.06422"
+    },
+    {
+      "abs_diff": 0.061321,
+      "claim": "A2'(1;1+-) / A2'(0;1+-) ratio (1.2280) vs AT2020 M(1+-ex1)/M(1+-gs) (1.2894)",
+      "computed_value": 1.228044,
+      "flagged": false,
+      "id": "AUD-04b",
+      "location": "p. 36, Table VIII vs Table 17",
+      "quoted_value": 1.2893652102225885,
+      "rel_diff": 0.047559,
+      "source": "arXiv:2503.15146v1 vs arXiv:2007.06422"
+    },
+    {
+      "abs_diff": 0.000181,
+      "claim": "Recomputed best-fit string tension (6.065/10.020)^2 * 0.485^2 vs quoted 0.086 GeV^2",
+      "computed_value": 0.086181,
+      "flagged": false,
+      "id": "AUD-05",
+      "location": "Sec. V.C.4 (p. 36)",
+      "quoted_value": 0.086,
+      "rel_diff": 0.0021,
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "abs_diff": 0.0896,
+      "claim": "Quadrature shift N_vbar=30 -> 100 for A2''(0;1+-) (paper claims 'stabilizes to two significant digits')",
+      "computed_value": 0.0896,
+      "flagged": true,
+      "id": "AUD-06",
+      "location": "Table VII (p. 35)",
+      "quoted_value": 0.0,
+      "rel_diff": 89600000000000.78,
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "abs_diff": 0.001203,
+      "claim": "AT2020 M(1+-) converted with r0*sqrt(sigma)=1.160 and r0^-1=418 MeV vs quoted 2.942 GeV",
+      "computed_value": 2.940797,
+      "flagged": false,
+      "id": "AUD-07",
+      "location": "Table II (p. 12) vs Table 17 (p. 44)",
+      "quoted_value": 2.942,
+      "rel_diff": 0.000409,
+      "source": "arXiv:2609.16790v1 vs arXiv:2007.06422"
+    },
+    {
+      "abs_diff": 0.060964,
+      "claim": "AT2020 M(1--)/M(1+-) = 1.3702 vs MP99 M(1--)/M(1+-) = 9.40/7.18 = 1.3092",
+      "computed_value": 1.370157,
+      "flagged": true,
+      "id": "AUD-08",
+      "location": "Table 17 vs Table VII",
+      "quoted_value": 1.309192200557103,
+      "rel_diff": 0.046566,
+      "source": "arXiv:2007.06422 vs hep-lat/9901004"
+    },
+    {
+      "abs_diff": 1.0,
+      "claim": "Duplicate bibliography entries check (distinct ref count expected = 2)",
+      "computed_value": 1.0,
+      "flagged": true,
+      "id": "AUD-09",
+      "location": "References [43] & [45] (p. 28)",
+      "quoted_value": 2.0,
+      "rel_diff": 0.5,
+      "source": "arXiv:2609.16790v1"
+    },
+    {
+      "abs_diff": 0.643453,
+      "claim": "Scale-free M(1+-)/M(0++) ratio in helicity model (~2.42-2.44) vs AT2020 continuum (1.7812)",
+      "computed_value": 2.424657,
+      "flagged": true,
+      "id": "AUD-10",
+      "location": "Sec. III & V vs Table 17",
+      "quoted_value": 1.7812041116005877,
+      "rel_diff": 0.361246,
+      "source": "arXiv:2503.15146v1 vs arXiv:2007.06422"
+    },
+    {
+      "abs_diff": 0.0,
+      "claim": "Sum of squared canonical expansion coefficients across S+(0++), D+(2++), S+(2++) equals 3.0",
+      "computed_value": 3.0,
+      "flagged": false,
+      "id": "AUD-11",
+      "location": "Table I (p. 14)",
+      "quoted_value": 3.0,
+      "rel_diff": 0.0,
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "abs_diff": 8.0,
+      "claim": "Quoted journal 'Phys. Rev. Lett. 23 (1950) 845' precedes PRL launch year 1958 (actual: Helv. Phys. Acta 23 (1950) 845)",
+      "computed_value": 1950.0,
+      "flagged": true,
+      "id": "AUD-12",
+      "location": "References [38] (p. 52)",
+      "quoted_value": 1958.0,
+      "rel_diff": 0.004086,
+      "source": "arXiv:2503.15146v1"
+    }
+  ],
+  "checked_by_calculation_count": 14,
+  "flagged_count": 10,
+  "manual_reading_only": [
+    {
+      "id": "MAN-01",
+      "location": "Sec. IV & Appendices C-D",
+      "note": "Berman-to-Wick change of basis derivation (Eq. 109 & 111) verified algebraically for S3 relations (Eq. 86a-c) and (u, p12, p3) map (Eq. 127-129); full massive Wigner rotation proof read manually.",
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "id": "MAN-02",
+      "location": "Sec. V.C.3, Eq. (149) (p. 30)",
+      "note": "Visual PNG inspection confirms lines 3-4 carry subscript `-1` (_{-1}^J), not minus sign; txtwrite stripped subscript formatting.",
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "id": "MAN-03",
+      "location": "Sec. V.C.4 (p. 35) & Table VIII (p. 37)",
+      "note": "Explicitly omits |Psi; A_2''; |mu|=1; J^{mp -}> states due to computational cost; attributes 10% 2+- and 5% 1-- deficits possibly to this omission.",
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "id": "MAN-04",
+      "location": "Fig. 11 (p. 35)",
+      "note": "Curves for A_2' (both parities), A_2'' (even), and A_2'' (odd) all drift monotonically upward as j_max increases from 4 to 20.",
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "id": "MAN-05",
+      "location": "Fig. 12 (p. 37)",
+      "note": "Compares spin-1 3g Hamiltonian (red triangles: degenerate 0+-,1+-,2+-,3+-, light 1--=3-- < 2--) against helicity (green crosses) and LQCD [5,6,41].",
+      "source": "arXiv:2503.15146v1"
+    },
+    {
+      "id": "MAN-06",
+      "location": "Sec. I, II.B.1, II.C.3, V.D",
+      "note": "Review restates the extra low-lying 3g helicity states as open ('which remains to be understood', p. 10) and highlights the 10-15% quenched scale-setting ambiguity.",
+      "source": "arXiv:2609.16790v1"
+    },
+    {
+      "id": "MAN-07",
+      "location": "Sec. 3 & 4 (pp. 5-6)",
+      "note": "Uses 27 prototype contractible spacelike closed Wilson loops (lengths 4,6,8,10) with up to 6 blocking levels (30 to ~800 operators per channel), ensuring reflection positivity.",
+      "source": "arXiv:2007.06422"
+    },
+    {
+      "id": "MAN-08",
+      "location": "Sec. II & Table I (pp. 3-4)",
+      "note": "Constructs both chromomagnetic (spacelike) and chromoelectric (temporal-extent) Wilson-loop operators; reproduces MP99 C=-1 spectrum in Table VIII.",
+      "source": "hep-lat/0510074"
+    },
+    {
+      "id": "MAN-09",
+      "location": "Sec. V-VI, Table VII",
+      "note": "Reports 1+- (7.18), 3+- (8.66), 1-- (9.40), 2-- (9.59), 3-- (10.06), 2+- (10.10), 0+- (11.57) in r0^-1; notes no 0-- state found and 0+- decays to 0++ + 1+- forbidden by L=1 parity.",
+      "source": "hep-lat/9901004"
+    },
+    {
+      "id": "MAN-10",
+      "location": "Tables 24-38",
+      "note": "Extends AT2020 continuum glueball spectrum to SU(4,5,6,8,10,12) and SU(inf); confirms absence of 1.025 doublet partner across all N_c.",
+      "source": "arXiv:2106.00364"
+    },
+    {
+      "id": "MAN-11",
+      "location": "Sec. IV.B-C, VI, App. B",
+      "note": "Derives exact C(f_abc)=+1, C(d_abc)=-1 (Eqs. B2-B3), M[2,2] 4g 0+- state (Sec. IV.C & VII), and linear M(N_g; P) law (Eq. 19).",
+      "source": "arXiv:0806.3174"
+    },
+    {
+      "id": "MAN-12",
+      "location": "Sec. III-V, Tables III-V",
+      "note": "Massive spin-1 constituent 3g model gives degenerate J+- = 0,1,2,3 (4.54-4.66 GeV in Model B), motivating massless helicity formalism.",
+      "source": "arXiv:0803.0815"
+    },
+    {
+      "id": "MAN-13",
+      "location": "Sec. 2, Table I",
+      "note": "Coulomb-gauge transverse 3g model explicitly uses d^{abc} for C=-1 oddballs and f^{abc} for C=+1 0-+; obtains 1-- (3.95 GeV) and 3-- (4.15 GeV).",
+      "source": "hep-ph/0507205"
+    },
+    {
+      "id": "MAN-14",
+      "location": "Sec. IV, Eqs. (30)-(31)",
+      "note": "First lattice static 3g potential study finds triangle (Delta) geometry favored over starfish (Y) by ~30% at equilateral geometry, with V_sym - V_asym ~ 0.04 sigma p.",
+      "source": "arXiv:0807.1621"
+    },
+    {
+      "id": "MAN-15",
+      "location": "Sec. III-V",
+      "note": "Establishes two-gluon helicity-1 formalism reproducing Yang's theorem (no J=1 gg) and lattice C=+ ordering.",
+      "source": "arXiv:0802.0088"
+    }
+  ],
+  "manual_reading_only_count": 15,
+  "problem": "PC-2366"
+}

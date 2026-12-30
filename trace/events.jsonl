@@ -1,0 +1,14 @@
+{"schema":"pc-trace/1","seq":1,"event":"prior_art_check","problem":"PC-2366","result":"zero_prior_solutions_or_challenges"}
+{"schema":"pc-trace/1","seq":2,"event":"primary_sources_fetched","count":13,"note":"cached_outside_repo_and_visually_inspected"}
+{"schema":"pc-trace/1","seq":3,"event":"literature_bug_caught","id":"AUD-01","source":"arXiv:2609.16790v1","detail":"swapped C-parity of f_abc (+1) and d_abc (-1) in Table I"}
+{"schema":"pc-trace/1","seq":4,"event":"literature_bug_caught","id":"AUD-12","source":"arXiv:2503.15146v1","detail":"Ref 38 mis-cites PRL 1950; resolved to Helv. Phys. Acta 23 (1950) 845"}
+{"schema":"pc-trace/1","seq":5,"event":"theorem_script_fix","file":"scripts/prove_theorem_1.py","detail":"collinear |K_mu|^2 = 9 (even) or 1 (odd); Taylor r=1e-6"}
+{"schema":"pc-trace/1","seq":6,"event":"theorem_script_fix","file":"scripts/prove_theorem_2.py","detail":"mp.legenq + DLMF 14.8.15 Mellin check <= 1.19e-81; 2g norm sqrt(4)"}
+{"schema":"pc-trace/1","seq":7,"event":"cpp_bug_fix","file":"src/crosscheck.cpp","detail":"declared bm, removed unused v22, fixed Miller rescale range 0..lmax -> Q_rec_err=1.71e-15"}
+{"schema":"pc-trace/1","seq":8,"event":"cpp_bug_fix","file":"src/crosscheck.cpp","detail":"fixed 2g norm sqrt(2)->sqrt(4), matching Table II to 0.000-0.002 GeV"}
+{"schema":"pc-trace/1","seq":9,"event":"cpp_bug_fix","file":"src/crosscheck.cpp","detail":"fixed 3g triangle midpoint max(w1,w2), lifting id_wick_ratio 0.9608->0.9994"}
+{"schema":"pc-trace/1","seq":10,"event":"cpp_bug_fix","file":"src/crosscheck.cpp","detail":"added exact smooth+log split for l(l+1) ln|s| singularity and 4-state il12 for off-diagonal s=1 sign"}
+{"schema":"pc-trace/1","seq":11,"event":"cpp_bug_fix","file":"src/crosscheck.cpp","detail":"clustered spline nodes as t^2.5 -> spline diff 1.36e-5"}
+{"schema":"pc-trace/1","seq":12,"event":"physics_result","detail":"all 6 omitted A2''(|mu|=1) states drop 1.54-2.49 sqrt(sigma) below A2'(|mu|=1); mu=0 mixing inverts 1-- and 3--"}
+{"schema":"pc-trace/1","seq":13,"event":"figures_verified","files":["fig1_spectrum_audit.png","fig2_convergence_and_bounds.png","fig3_dalitz_node_and_eb.png"],"detail":"fixed fig3 ys/vmax=1.0 and legend placements; visually inspected"}
+{"schema":"pc-trace/1","seq":14,"event":"verification_pass","tamper":"39/39","pyc_count":0,"leak_hits":0,"md_errs":0,"py_cpp_2g_max_diff":5.17e-9,"py_cpp_3g_kin_max_diff":4.88e-9}

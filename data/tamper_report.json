@@ -1,0 +1,201 @@
+{
+  "passed": 39,
+  "tests": [
+    {
+      "desc": "Refusal of ['-O'] returns exit 2",
+      "id": "T01",
+      "rejected": true
+    },
+    {
+      "desc": "Refusal of {'PYTHONOPTIMIZE': '1'} returns exit 2",
+      "id": "T02",
+      "rejected": true
+    },
+    {
+      "desc": "Refusal of {'PYTHONOPTIMIZE': '2'} returns exit 2",
+      "id": "T03",
+      "rejected": true
+    },
+    {
+      "desc": "prove_theorem_2.py -O returns exit 2",
+      "id": "T04",
+      "rejected": true
+    },
+    {
+      "desc": "prove_theorem_3.py -O returns exit 2",
+      "id": "T05",
+      "rejected": true
+    },
+    {
+      "desc": "prove_theorem_4.py -O returns exit 2",
+      "id": "T06",
+      "rejected": true
+    },
+    {
+      "desc": "audit_literature.py -O returns exit 2",
+      "id": "T07",
+      "rejected": true
+    },
+    {
+      "desc": "Wrong-sign phi13 in P13 breaks S3 braid relation",
+      "id": "T08",
+      "rejected": true
+    },
+    {
+      "desc": "Swapped d_abc C=+1 rejected against exact -1",
+      "id": "T09",
+      "rejected": true
+    },
+    {
+      "desc": "Swapped f_abc C=-1 rejected against exact +1",
+      "id": "T10",
+      "rejected": true
+    },
+    {
+      "desc": "Equilateral K_1 != 0 rejected",
+      "id": "T11",
+      "rejected": true
+    },
+    {
+      "desc": "Equilateral |K_3|^2 != 9 rejected",
+      "id": "T12",
+      "rejected": true
+    },
+    {
+      "desc": "Symmetric 0+- at mu=0 forbidden (m_A1==0)",
+      "id": "T13",
+      "rejected": true
+    },
+    {
+      "desc": "Dim-6 3g d_abc has zero J=0 operators",
+      "id": "T14",
+      "rejected": true
+    },
+    {
+      "desc": "Dim-8 4g M[2,2] E0B4 contains 0+-",
+      "id": "T15",
+      "rejected": true
+    },
+    {
+      "desc": "Perturbed U1 fails unitarity",
+      "id": "T16",
+      "rejected": true
+    },
+    {
+      "desc": "Sign-flipped U3 fails orthogonality",
+      "id": "T17",
+      "rejected": true
+    },
+    {
+      "desc": "Dim-6 count != 56 rejected",
+      "id": "T18",
+      "rejected": true
+    },
+    {
+      "desc": "K1^2 quadratic node coeff > 0 and matches Taylor",
+      "id": "T19",
+      "rejected": true
+    },
+    {
+      "desc": "2-body flip +++ <-> --- forbidden",
+      "id": "T20",
+      "rejected": true
+    },
+    {
+      "desc": "2g spinless l=0 exceeds Herbst 2/pi at alpha_s=0.450",
+      "id": "T21",
+      "rejected": true
+    },
+    {
+      "desc": "2g S+(0++) protected below Herbst 2/pi",
+      "id": "T22",
+      "rejected": true
+    },
+    {
+      "desc": "Hall-Post kinetic inequality holds on 50k random samples",
+      "id": "T23",
+      "rejected": true
+    },
+    {
+      "desc": "Mutated x_TE fails cavity BC",
+      "id": "T24",
+      "rejected": true
+    },
+    {
+      "desc": "Mutated x_TM fails cavity BC",
+      "id": "T25",
+      "rejected": true
+    },
+    {
+      "desc": "Perturbed N_E matrix breaks [0,2,2] spectrum",
+      "id": "T26",
+      "rejected": true
+    },
+    {
+      "desc": "2g Py vs C++17 max diff < 1e-6",
+      "id": "T27",
+      "rejected": true
+    },
+    {
+      "desc": "3g kinetic Py vs C++17 max diff < 1e-4",
+      "id": "T28",
+      "rejected": true
+    },
+    {
+      "desc": "A2' exact parity degeneracy < 1e-10",
+      "id": "T29",
+      "rejected": true
+    },
+    {
+      "desc": "C++17 mixing trace conservation < 1e-7 (8-digit JSON precision)",
+      "id": "T30",
+      "rejected": true
+    },
+    {
+      "desc": "Spline vs direct check < 1e-4",
+      "id": "T31",
+      "rejected": true
+    },
+    {
+      "desc": "Special function Wigner-d & Q_l err < 1e-12",
+      "id": "T32",
+      "rejected": true
+    },
+    {
+      "desc": "Truncation control: j_max=4 -> 32 upward drift > 0.05",
+      "id": "T33",
+      "rejected": true
+    },
+    {
+      "desc": "A2''(0;1+-) vs AT2020 1+-ex1 tension > 15 sigma",
+      "id": "T34",
+      "rejected": true
+    },
+    {
+      "desc": "SU(3) 1+-/0++ < 2.0 while CM25 > 2.3",
+      "id": "T35",
+      "rejected": true
+    },
+    {
+      "desc": "Null control: audit flags >= 5 real discrepancies dynamically",
+      "id": "T36",
+      "rejected": true
+    },
+    {
+      "desc": "1-byte appended tamper to results_t1.json breaks SHA-256",
+      "id": "T37",
+      "rejected": true
+    },
+    {
+      "desc": "Manifest covers >= 14 tracked files",
+      "id": "T38",
+      "rejected": true
+    },
+    {
+      "desc": "Negative control: clearing AUD-01a flag caught by dynamic recompute",
+      "id": "T39",
+      "rejected": true
+    }
+  ],
+  "total": 39
+}

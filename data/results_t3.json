@@ -1,0 +1,241 @@
+{
+  "cpp_mix_mu0_J1_Pplus_trace_err": 9.999997274690031e-09,
+  "eq174_175_paper_trace_shift": 0.0331,
+  "jmax_drift_A2p_1pm_4_to_32": 0.13846,
+  "max_2g_py_cpp_diff": 5.166488570296224e-09,
+  "max_3g_kin_py_cpp_diff": 4.884707749397421e-09,
+  "max_A2p_parity_deg_err": 0.0,
+  "nvb_drift_A2p_1pm_30_to_320": 0.27278,
+  "omitted_A2pp_mu1_summary": [
+    {
+      "A2pp_lower_than_A2p": true,
+      "E_A2p_at_same_ab": 12.66726331,
+      "E_A2pp_mu1": 10.30535527,
+      "E_coupled_1": 10.30387344,
+      "E_coupled_2": 12.66874513,
+      "H12": 0.05917875,
+      "ratio_coupled1_to_1pm": 1.0332761257285055,
+      "state": "J=1 P=-"
+    },
+    {
+      "A2pp_lower_than_A2p": true,
+      "E_A2p_at_same_ab": 12.65530433,
+      "E_A2pp_mu1": 10.12302858,
+      "E_coupled_1": 10.12077444,
+      "E_coupled_2": 12.65755847,
+      "H12": 0.0755856,
+      "ratio_coupled1_to_1pm": 1.014914892310176,
+      "state": "J=1 P=+"
+    },
+    {
+      "A2pp_lower_than_A2p": true,
+      "E_A2p_at_same_ab": 13.08844631,
+      "E_A2pp_mu1": 11.31728488,
+      "E_coupled_1": 11.3172822,
+      "E_coupled_2": 13.088449,
+      "H12": 0.0021818,
+      "ratio_coupled1_to_1pm": 1.1349011198056966,
+      "state": "J=2 P=+"
+    },
+    {
+      "A2pp_lower_than_A2p": true,
+      "E_A2p_at_same_ab": 13.0113099,
+      "E_A2pp_mu1": 11.26984186,
+      "E_coupled_1": 11.2698122,
+      "E_coupled_2": 13.01133957,
+      "H12": -0.00718762,
+      "ratio_coupled1_to_1pm": 1.1301408111728364,
+      "state": "J=2 P=-"
+    },
+    {
+      "A2pp_lower_than_A2p": true,
+      "E_A2p_at_same_ab": 15.37536483,
+      "E_A2pp_mu1": 11.93859326,
+      "E_coupled_1": 11.93849723,
+      "E_coupled_2": 15.37546087,
+      "H12": 0.01816744,
+      "ratio_coupled1_to_1pm": 1.1971967859142196,
+      "state": "J=3 P=-"
+    },
+    {
+      "A2pp_lower_than_A2p": true,
+      "E_A2p_at_same_ab": 15.37536483,
+      "E_A2pp_mu1": 12.04402526,
+      "E_coupled_1": 12.0439363,
+      "E_coupled_2": 15.37545379,
+      "H12": 0.01721533,
+      "ratio_coupled1_to_1pm": 1.2077702536867447,
+      "state": "J=3 P=+"
+    }
+  ],
+  "problem": "PC-2366",
+  "scale_free_ratio_1pm_over_0pp": {
+    "AT2020_SU3": 1.7812,
+    "AT2021_SUinf": 1.875,
+    "using_2g_SGA": 2.42466,
+    "using_2g_conv8": 2.53694
+  },
+  "theorem": "Theorem 3: Full 2g/3g helicity solver audit, convergence/non-variationality, omitted A2''(|mu|=1), and coupled diagonalization",
+  "three_gluon_kin_checks": [
+    {
+      "T_cpp": 6.68056824,
+      "T_diff": 1.201046373466852e-09,
+      "T_py": 6.680568238798954,
+      "name": "A2p_0_1pm",
+      "norm_rel_diff": 7.87480569761795e-11
+    },
+    {
+      "T_cpp": 6.68056824,
+      "T_diff": 1.201046373466852e-09,
+      "T_py": 6.680568238798954,
+      "name": "A2p_0_1mm",
+      "norm_rel_diff": 7.87480569761795e-11
+    },
+    {
+      "T_cpp": 6.77440184,
+      "T_diff": 2.0670096745334376e-09,
+      "T_py": 6.774401837932991,
+      "name": "A2pp_0_1pm",
+      "norm_rel_diff": 3.376617851910546e-11
+    },
+    {
+      "T_cpp": 6.91805511,
+      "T_diff": 3.2108342651326893e-09,
+      "T_py": 6.918055113210834,
+      "name": "A2pp_0_1mm",
+      "norm_rel_diff": 5.5268081063733146e-11
+    },
+    {
+      "T_cpp": 7.39140976,
+      "T_diff": 4.2098946551050176e-10,
+      "T_py": 7.391409759579011,
+      "name": "A2p_0_3pm",
+      "norm_rel_diff": 4.7349596023790686e-11
+    },
+    {
+      "T_cpp": 7.39140976,
+      "T_diff": 4.2098946551050176e-10,
+      "T_py": 7.391409759579011,
+      "name": "A2p_0_3mm",
+      "norm_rel_diff": 4.7349596023790686e-11
+    },
+    {
+      "T_cpp": 7.52567336,
+      "T_diff": 4.858681457164948e-09,
+      "T_py": 7.525673355141318,
+      "name": "A2pp_0_3pm",
+      "norm_rel_diff": 4.297570807751567e-11
+    },
+    {
+      "T_cpp": 7.45970835,
+      "T_diff": 1.6304282368651002e-09,
+      "T_py": 7.459708348369571,
+      "name": "A2pp_0_3mm",
+      "norm_rel_diff": 4.458123492644772e-11
+    },
+    {
+      "T_cpp": 7.52802811,
+      "T_diff": 4.884707749397421e-09,
+      "T_py": 7.528028114884708,
+      "name": "A2p_1_1mm",
+      "norm_rel_diff": 3.190538843116014e-10
+    },
+    {
+      "T_cpp": 7.52802811,
+      "T_diff": 4.884707749397421e-09,
+      "T_py": 7.528028114884708,
+      "name": "A2p_1_1pm",
+      "norm_rel_diff": 3.190538843116014e-10
+    },
+    {
+      "T_cpp": 7.52802811,
+      "T_diff": 4.884707749397421e-09,
+      "T_py": 7.528028114884708,
+      "name": "A2p_1_2pm",
+      "norm_rel_diff": 3.190538843116014e-10
+    },
+    {
+      "T_cpp": 7.52802811,
+      "T_diff": 4.884707749397421e-09,
+      "T_py": 7.528028114884708,
+      "name": "A2p_1_2mm",
+      "norm_rel_diff": 3.190538843116014e-10
+    },
+    {
+      "T_cpp": 8.07231318,
+      "T_diff": 6.553655396146496e-10,
+      "T_py": 8.072313180655366,
+      "name": "A2p_1_3mm",
+      "norm_rel_diff": 3.957872154249513e-10
+    },
+    {
+      "T_cpp": 8.07231318,
+      "T_diff": 6.553655396146496e-10,
+      "T_py": 8.072313180655366,
+      "name": "A2p_1_3pm",
+      "norm_rel_diff": 3.957872154249513e-10
+    }
+  ],
+  "two_gluon_checks": [
+    {
+      "cpp_conv8_dimless": 3.93073944,
+      "cpp_conv8_gev": 1.69067496,
+      "cpp_dimless": 4.11276362,
+      "cpp_sga_gev": 1.76896652,
+      "paper_sga_gev": 1.769,
+      "py_cpp_diff": 4.290206412349562e-09,
+      "py_dimless": 4.112763624290206,
+      "state": "S+ 0++"
+    },
+    {
+      "cpp_conv8_dimless": 5.05871397,
+      "cpp_conv8_gev": 2.17583515,
+      "cpp_dimless": 5.15241229,
+      "cpp_sga_gev": 2.21613632,
+      "paper_sga_gev": 2.216,
+      "py_cpp_diff": 4.227684868851611e-10,
+      "py_dimless": 5.1524122904227685,
+      "state": "S- 0-+"
+    },
+    {
+      "cpp_conv8_dimless": 5.17286561,
+      "cpp_conv8_gev": 2.22493363,
+      "cpp_dimless": 5.29949662,
+      "cpp_sga_gev": 2.27939969,
+      "paper_sga_gev": 2.279,
+      "py_cpp_diff": 3.3307827607131912e-09,
+      "py_dimless": 5.299496623330783,
+      "state": "D+ 2++"
+    },
+    {
+      "cpp_conv8_dimless": 6.85561581,
+      "cpp_conv8_gev": 2.94871185,
+      "cpp_dimless": 7.08002016,
+      "cpp_sga_gev": 3.04523182,
+      "paper_sga_gev": 3.06,
+      "py_cpp_diff": 7.22023330013144e-10,
+      "py_dimless": 7.0800201607220234,
+      "state": "S+ 2++"
+    },
+    {
+      "cpp_conv8_dimless": 6.85324449,
+      "cpp_conv8_gev": 2.94769191,
+      "cpp_dimless": 7.07790659,
+      "cpp_sga_gev": 3.04432274,
+      "paper_sga_gev": 3.043,
+      "py_cpp_diff": 5.166488570296224e-09,
+      "py_dimless": 7.077906595166489,
+      "state": "S- 2-+"
+    },
+    {
+      "cpp_conv8_dimless": 7.37535732,
+      "cpp_conv8_gev": 3.17226113,
+      "cpp_dimless": 7.67003643,
+      "cpp_sga_gev": 3.29900741,
+      "paper_sga_gev": 3.297,
+      "py_cpp_diff": 2.944658739068018e-09,
+      "py_dimless": 7.670036432944658,
+      "state": "D- 3++"
+    }
+  ]
+}
